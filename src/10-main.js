@@ -17,8 +17,8 @@ const Game = {
   cruiseSpeed(n){ return SHIPS[G.shipId].cruise*Math.pow(n/10,1.5)*Faults.speedMul(); },
   setThrottle(n){ n=clamp(Math.round(n),0,10); if(!G.sys.power||G.mode!=='flight') return; if(n!==G.ship.throttle){ G.ship.throttle=n; Sfx.click(); } },
   massLock(){ const s=G.ship; if(s.pos.length()<SUN_R*3) return true; for(const P of PLANETS) if(P.pos.distanceTo(s.pos)<P.lockR) return true; return false; },
-  canWarp(){ if(!G.sys.power) return 'NO POWER'; if(G.fuel<=0) return 'OUT OF FUEL'; if(this.massLock()) return 'MASS-LOCKED · FLY CLEAR'; return true; },
-  toggleWarp(){ const s=G.ship; if(G.mode!=='flight') return; if(Ev.hold>0&&!s.warp){ UI.toast('Fuel line attached. Hold still.','warn'); Sfx.deny(); return; } if(s.warp){ this.dropWarp('Warp disengaged'); return; } const c=this.canWarp(); if(c!==true){ UI.toast(c,'warn'); Sfx.deny(); return; } s.warp=true; Sfx.warpIn(); this.flash=0.5; },
+  canWarp(){ if(!G.sys.power) return 'NO POWER'; if(G.fuel<=0) return 'OUT OF FUEL'; if(this.massLock()) return 'MASS-LOCKED · FLY CLEAR'; if(Well.cool>0) return 'WARP COILS COOLING · '+Math.ceil(Well.cool)+' S'; return true; },
+  toggleWarp(){ const s=G.ship; if(G.mode!=='flight') return; if(Ev.hold>0&&!s.warp){ UI.toast('Fuel line attached. Hold still.','warn'); Sfx.deny(); return; } if(s.warp){ const clean=Well.manual(); this.dropWarp(clean?null:'Warp disengaged'); return; } const c=this.canWarp(); if(c!==true){ UI.toast(c,'warn'); Sfx.deny(); return; } s.warp=true; Sfx.warpIn(); this.flash=0.5; },
   dropWarp(msg, cls, hard){ const s=G.ship; if(!s.warp) return; s.warp=false; Sfx.warpOut(); this.flash=1; if(hard){ s.warpF=Math.min(s.warpF,0.12); if(s.throttle<7) s.throttle=7; } if(msg) UI.toast(msg,cls); },
   setTarget(i, quiet){ if(!quiet&&Nav.wp) Nav.clear(); if(!quiet) Mining.stop(); G.target=(i+PLANETS.length)%PLANETS.length; this.mk=0; if(!quiet&&Sfx.ok()) Sfx.beep(990); },
   setAutopilot(v){ if(v&&!G.sys.power) return; G.sys.autopilot=v; UI.toast(v?'Autopilot steering to '+Nav.target().name:'Autopilot off'); },
@@ -80,7 +80,7 @@ const Game = {
     const s=G.ship, T=PLANETS[G.target], up=new V3(0,1,0); G.mode='flight'; G.docked=-1; UI.hidePort(); $('keys').hidden=false; $('title').hidden=true;
     const dir=T!==P?T.pos.clone().sub(P.pos).normalize():P.sunDir.clone().negate(), side=new V3().crossVectors(dir,up).normalize();
     s.pos.copy(P.pos).addScaledVector(dir,P.r*3.7).addScaledVector(side,P.r*0.4); s.quat.copy(lookQuat(dir.clone().applyAxisAngle(up,0.36).applyAxisAngle(side,0.1),up));
-    s.speed=0; s.cruise=0; s.throttle=0; s.warp=false; s.warpF=0; s.angVel.set(0,0,0); s.departed=P.idx; Npc.clear(); Distress.cur=null; Ev.hold=0; if(Nav.wp&&Nav.wp.kind==='distress') Nav.clear(true); Customs.arm(); Escort.spawn(); Radio.cur=null; Radio.wait=10; Cine.mode=null; Walk.exit(true); Faults.badge(); Throttle.reset();
+    s.speed=0; s.cruise=0; s.throttle=0; s.warp=false; s.warpF=0; s.angVel.set(0,0,0); s.departed=P.idx; Npc.clear(); Distress.cur=null; Ev.hold=0; if(Nav.wp&&Nav.wp.kind==='distress') Nav.clear(true); Customs.arm(); Escort.spawn(); Radio.cur=null; Radio.wait=10; Cine.mode=null; Well.reset(); Walk.exit(true); Faults.badge(); Throttle.reset();
     World.scenes.list=[{scene:World.space,camera:World.spaceCam,fx:true,hud:true},{scene:World.cock,camera:World.cockCam}]; Cockpit.zoomOut(); G.head.yaw=G.head.yawT; G.head.pitch=G.head.pitchT; G.head.pos.set(0,0,0);
     this.fade=1; this.fadeCol.setRGB(launch?1:0,launch?1:0,launch?1:0); this.mk=0; this.syncCamera(0.016);
     UI.toast(launch?`Clear of ${P.name}. Destination: ${T.name}`:`Destination: ${T.name}`); this.save();
@@ -102,14 +102,16 @@ const Game = {
     s.quat.multiply(new Q4().setFromEuler(new THREE.Euler(s.angVel.x*dt,s.angVel.y*dt,s.angVel.z*dt))).normalize();
     s.warpF=clamp(s.warpF+(s.warp?dt*0.7:-dt*2.2),0,1);
     s.cruise=damp(s.cruise,sys.power?this.cruiseSpeed(s.throttle):0,1.4,dt); const w=s.warpF*s.warpF*(3-2*s.warpF); s.speed=s.cruise+(def.warp-s.cruise)*w*w;
+    Well.coast(dt);
     const fwd=new V3(0,0,-1).applyQuaternion(s.quat); s.vel.copy(fwd).multiplyScalar(s.speed); s.pos.addScaledVector(fwd,s.speed*dt);
     if(G.fuel>0){ G.fuel=Math.max(0,G.fuel-dt*(s.warp?1.5:0.012*s.throttle)*Faults.fuelMul()); if(G.fuel<=0){ if(s.warp) this.dropWarp('Fuel exhausted','warn'); else UI.toast('Fuel exhausted. Reserve thrusters only.','warn'); } }
     if(G.fuel<=0&&!s.warp&&(!World.nearest||World.nearest.dist>60000)) this.tow();
-    const sunD=s.pos.length(); if(s.warp&&sunD<SUN_R*4) this.dropWarp('Solar gravity well. Warp disengaged.','warn',true);
+    Well.update(dt);
+    const sunD=s.pos.length(); if(s.warp&&sunD<SUN_R*4){ const inward=s.pos.clone().normalize().dot(fwd)<0; this.dropWarp('Solar gravity well! Thrown out of warp','warn',true); if(inward) Well.penalty(null); }
     if(sunD<SUN_R*1.6){ s.pos.multiplyScalar(SUN_R*1.6/sunD); if(!this.sunWarn||G.playTime-this.sunWarn>6){ this.sunWarn=G.playTime; UI.toast('Hull temperature critical. Turn away from the star.','warn'); Sfx.deny(); } }
     s.temp=damp(s.temp,clamp(0.2+0.45*s.warpF+0.15*s.throttle/10+clamp(SUN_R*4/sunD-0.1,0,0.6)+Mining.heat*0.55+Throttle.heat*0.6,0,1),0.8,dt);
     for(const P of PLANETS){ const d=P.pos.distanceTo(s.pos);
-      if(s.warp&&d<P.dropR&&P.pos.clone().sub(s.pos).normalize().dot(fwd)>0.2) this.dropWarp(P.name+' gravity well. Warp disengaged.','good',true);
+      if(s.warp&&d<P.dropR&&P.pos.clone().sub(s.pos).normalize().dot(fwd)>0.2){ this.dropWarp(P.name+' gravity well! Thrown out of warp','warn',true); Well.penalty(P); }
       if(s.departed===P.idx&&d>P.landR*1.2) s.departed=-1;
       if(!s.warp&&s.warpF<0.2&&d<P.landR&&s.departed!==P.idx){ UI.toast(P.port+' has you. Landing is automatic.','good'); Cine.startLanding(P); return; } }
   },

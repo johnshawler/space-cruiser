@@ -519,7 +519,7 @@ body.flying #dlg .opt small{font-size:16px}
   <section id="title">
     <div class="eyebrow">Nine worlds · four far stations · no questions</div>
     <h1>Long <span>Haul</span></h1>
-    <div class="byline">By John Shawler &amp; Claude · v0.58</div>
+    <div class="byline">By John Shawler &amp; Claude · v0.59</div>
     <p class="pitch">You own one tired freighter and a hold full of someone else's problems. Pick up cargo, cross the system, land, get paid. Buy a better ship. Talk to the neighbours.</p>
     <div class="row">
       <button class="big" id="btn-new" disabled>Loading…</button>
@@ -603,7 +603,7 @@ body.flying #dlg .opt small{font-size:16px}
         <div><dt data-k="{centre} / Esc">C / Esc</dt><dd>Centre the view</dd></div>
         <div><dt>Click, drag, scroll</dt><dd>Work any knob, switch or lever</dd></div>
       </dl>
-      <p class="note">Point at your destination, set throttle, press Z. The drive drops out by itself near a planet. Fly on toward it and the port brings you down automatically. Deliveries pay on landing.</p>
+      <p class="note" data-k="Point at your destination, set throttle, press {warp}. When the gravity-well warning shows, press it again for a clean drop: if the well throws you out instead, it costs you something. Fly on toward the planet and the port brings you down automatically. Deliveries pay on landing.">Point at your destination, set throttle, press Z. When the gravity-well warning shows, press it again for a clean drop: if the well throws you out instead, it costs you something. Fly on toward the planet and the port brings you down automatically. Deliveries pay on landing.</p>
       <p class="note">Side work: answer maydays (or don't), mine the asteroid fields on the map and sell the ore at an assay office, take risky contraband runs, or escort nervous VIPs. Your reputation changes what people pay you and how hard customs look at you.</p>
       <p class="gfx-row"><button class="btn" id="gfx-toggle"></button> <span id="gfx-note"></span></p>
       <button class="big ghost" id="help-options">Options: keys, mouse, controller</button>
@@ -19843,8 +19843,8 @@ const Cockpit = {
       x.textAlign='left'; const row=(lab,val,y,col)=>{ x.fillStyle='#5f8fa0'; x.font=`42px ${FONT_MONO}`; x.fillText(lab,226,y); x.fillStyle=col||'#dcedf3'; x.font=`60px ${FONT_MONO}`; x.fillText(val,226,y+58,W-240); };
       row(behind?'BEHIND YOU':'DISTANCE',fmtDist(T.d),234,behind?'#ff6f61':null); const eta=s.speed>5?T.d/s.speed:Infinity; row('ETA',eta===Infinity?'--:--':eta>5999?'>99 min':String(Math.floor(eta/60)).padStart(2,'0')+':'+String(Math.floor(eta%60)).padStart(2,'0'),346);
       const cw=Game.canWarp(); let msg, col='#62e2ff';
-      if(s.warp){ msg='WARP ACTIVE'; col='#9fc0ff'; } else if(P.rock){ msg=Mining.target?'IN RANGE · HOLD '+Controls.k('mine').toUpperCase()+' TO CUT':G.sys.autopilot?'CLOSING ON THE ROCK':'PRESS '+Controls.k('auto').toUpperCase()+' FOR AUTOPILOT'; col=Mining.target?'#7dffa8':'#ffb454'; } else if(cw!==true){ msg=cw; col='#ffb454'; } else if(P.isWp&&P.dist<P.arriveR*4){ msg='ARRIVING'; col='#7dffa8'; } else if(!P.isWp&&P.dist<P.dropR){ msg='AUTO-LAND IN '+fmtDist(Math.max(0,P.dist-P.landR)); col='#7dffa8'; }
-      else if(T.ang<0.14){ msg='ALIGNED · PRESS Z TO WARP'; col='#7dffa8'; } else msg='TURN TO DESTINATION';
+      if(s.warp&&Well.ahead){ msg='GRAVITY WELL · PRESS '+Well.key().toUpperCase()+' TO DROP OUT'; col='#ffb454'; } else if(s.warp){ msg='WARP ACTIVE'; col='#9fc0ff'; } else if(Well.glide){ msg='CLEAN DROP · COASTING IN'; col='#7dffa8'; } else if(P.rock){ msg=Mining.target?'IN RANGE · HOLD '+Controls.k('mine').toUpperCase()+' TO CUT':G.sys.autopilot?'CLOSING ON THE ROCK':'PRESS '+Controls.k('auto').toUpperCase()+' FOR AUTOPILOT'; col=Mining.target?'#7dffa8':'#ffb454'; } else if(cw!==true){ msg=cw; col='#ffb454'; } else if(P.isWp&&P.dist<P.arriveR*4){ msg='ARRIVING'; col='#7dffa8'; } else if(!P.isWp&&P.dist<P.dropR){ msg='AUTO-LAND IN '+fmtDist(Math.max(0,P.dist-P.landR)); col='#7dffa8'; }
+      else if(T.ang<0.14){ msg='ALIGNED · PRESS '+Well.key().toUpperCase()+' TO WARP'; col='#7dffa8'; } else msg='TURN TO DESTINATION';
       if(Math.floor(t*2)%2||col!=='#7dffa8'){ x.fillStyle=col; x.font=`42px ${FONT_MONO}`; x.textAlign='center'; x.fillText(msg,W/2,H-12,W-24); }
     } else if(page===1){
       x.textAlign='left'; let used=0; G.cargo.forEach(c=>used+=c.qty); x.fillStyle='#ffb454'; x.font=`600 48px ${FONT_DISP}`; const ht=`HOLD ${used} / ${holdCap()}`; x.fillText(ht,18,132); const bx=18+x.measureText(ht).width+28;
@@ -24354,12 +24354,12 @@ const Pedia = {
   pages(){ const T=this, K=k=>T.has(k), top=Restaurant.top(), goods=GOODS.map(g=>g[1]), far=['Patrolled space','Frontier','Deep space','The far dark'], seen=G.seen||[];
     return [
     {t:'Start here', f:()=>T.p('You own one tired freighter. People pay you to move things from one port to another. Do it well and you can buy a bigger ship, which gets bigger contracts, which buys a bigger ship still.')
-      +T.h('One trip, start to finish')+T.dl([['1. Take work','At a port, open the Cargo depot and take contracts. Each says where it goes and what it pays.'],['2. Launch','Press Launch. The port lifts you off.'],['3. Fly there','Point at your destination, set the throttle and switch on the warp drive. It drops out on its own near a planet.'],['4. Land','Keep flying toward the planet. The port brings you down automatically.'],['5. Get paid','Deliveries pay the moment you land.'],['6. Spend it','Refuel before you leave. Save what is left.']])
+      +T.h('One trip, start to finish')+T.dl([['1. Take work','At a port, open the Cargo depot and take contracts. Each says where it goes and what it pays.'],['2. Launch','Press Launch. The port lifts you off.'],['3. Fly there','Point at your destination, set the throttle and switch on the warp drive. When the gravity-well warning shows, switch the drive off yourself for a clean drop.'],['4. Land','Keep flying toward the planet. The port brings you down automatically.'],['5. Get paid','Deliveries pay the moment you land.'],['6. Spend it','Refuel before you leave. Save what is left.']])
       +T.h('Where to look things up')+T.dl([['This book','Press O at any time, or the Pedia button in a port.'],['The controls','Press ? or F1 for the flight manual. They are also on the Flying page here.'],['The map','Press M. Click a world to set your course.'],K('rep')&&['Your standing','The REP page of the cockpit\'s centre display, or the button with your reputation on it in any port.'],['Your ship','The Ship button in any port.']])
       +T.h('This book grows')+T.p(`It starts with what you need to fly your first contract. New pages and entries are written in as you meet things: ${T.count()} of ${Object.keys(PEDIA_TOPICS).length} discovered so far. A page marked NEW has something you have not read.`)},
 
     {t:'Flying', f:()=>T.p('Steer, set a speed, and use the warp drive for anything further than the next rock. The drive will not engage close to a planet or the sun: fly clear first.')
-      +T.h('Things worth knowing')+T.dl([['Warp','Fast, and thirsty: it burns 1.5 units of fuel every second. Normal flight burns almost nothing.'],['Autopilot','Steers you to your destination. It does not manage your speed or your fuel.'],['Arriving','The drive drops out near a planet. Fly on in and the port lands you.'],['Out of fuel','You drift until a tow-barge brings you in, for a fee. Refuel before you launch.'],K('fragile')&&['Fragile cargo','Throttle 8 and above, and hard turns at speed, damage it.'],K('storm')&&['Meteor storms','Drop to throttle 4 or lower and stay out of warp until it passes.'],K('faults')&&['Walking about','Press L to leave your seat. Walk back to the cockpit door and press L to sit.']])
+      +T.h('Things worth knowing')+T.dl([['Warp','Fast, and thirsty: it burns 1.5 units of fuel every second. Normal flight burns almost nothing.'],['Autopilot','Steers you to your destination. It does not manage your speed or your fuel.'],['Gravity wells','Every planet, station and the sun has one. Warp into it and you are thrown out hard, which always costs something: a knock to the hull, spilled fuel, a fine, a fault, lost time on your deliveries, shaken cargo, upset passengers or an overheated drive. A few seconds before a well the nav screen warns you. Switch the drive off then and it is a clean drop: the ship coasts in to the edge of the well for free.'],['Arriving','After the drop, fly on in and the port lands you.'],['Out of fuel','You drift until a tow-barge brings you in, for a fee. Refuel before you launch.'],K('fragile')&&['Fragile cargo','Throttle 8 and above, and hard turns at speed, damage it.'],K('storm')&&['Meteor storms','Drop to throttle 4 or lower and stay out of warp until it passes.'],K('faults')&&['Walking about','Press L to leave your seat. Walk back to the cockpit door and press L to sit.']])
       +T.h('Keys')+`<div class="pkeys">${[...document.querySelectorAll('#help dl')].map(d=>`<dl class="${d.className}">${d.innerHTML}</dl>`).join('')}</div>`},
 
     {t:'Contracts and pay', f:()=>T.p('A contract pays for how much you carry and how far you carry it. Everything else is a multiplier on top.')
@@ -25692,6 +25692,61 @@ const Throttle = {
   settle(){ const Z=this.zone; if(!Z||this.over<1.5) { this.over=0; return; } const amt=Math.round((20+((this.top||SPEED_LIMIT)-SPEED_LIMIT)*0.05+this.over*2)*(1+(STRICT[Z.species]||0))/5)*5; this.over=0; this.top=0;
     setTimeout(()=>{ Fx.cr(-amt,`${Z.port} Control speeding fine`); Rep.add(-1,'Speeding on approach'); },G.mode==='flight'?0:2500); },
 };
+/* ---------- gravity wells ----------
+   Warping into a planet's or the sun's gravity well throws the ship out of warp, and that costs something: one
+   penalty drawn from WELL_PENALTIES. A few seconds before a well the nav screen and a toast warn you. Drop out
+   yourself in that window and it's a clean drop: the drive spools down gently and coasts you in to the edge of
+   the well, for nothing. */
+const WELL_WARN=4;     // seconds of warp travel before a well that the warning shows, and a manual drop counts as clean
+const WELL_COOL=30;    // seconds the warp drive stays locked after the coils overheat
+
+/* each: id, weight, ok(P) whether it can apply now (P: the planet, or null for the sun), run(P) does it and says so */
+const WELL_PENALTIES=[
+  {id:'hull', w:1.2, ok:()=>G.hull>12, run:()=>Hull.hit(6,'Thrown out of warp hard. The hull takes the jolt')},
+  {id:'fuel', w:1, ok:()=>G.fuel>8, run:()=>{ const n=Math.min(Math.round(SHIPS[G.shipId].fuel*0.06),G.fuel-4); G.fuel-=n;
+    UI.toast(`Thrown out of warp hard. Fuel sloshes out of the vents · Fuel −${n}`,'warn'); }},
+  {id:'fault', w:0.6, ok:()=>Faults.list().length<Faults.MAX, run:()=>{ UI.toast('Thrown out of warp hard. Something aboard shakes loose','warn'); setTimeout(()=>Faults.random('thrown out of warp'),900); }},
+  {id:'cool', w:1, ok:P=>!P||Nav.target()!==P, run:()=>{ Well.cool=WELL_COOL; UI.toast(`Thrown out of warp hard. The warp coils overheat: the drive is locked for ${WELL_COOL} seconds`,'warn'); }},
+  {id:'clock', w:1, ok:()=>G.cargo.some(c=>Cargo.decays(c)&&c.est!=null), run:()=>{ for(const c of G.cargo) if(Cargo.decays(c)&&c.est!=null){ c.el+=30; c.pay=Cargo.value(c); } Cockpit.drawManifest();
+    UI.toast('Thrown out of warp hard. The nav computer reboots: 30 seconds lost on every delivery clock','warn'); }},
+  {id:'cargo', w:1, ok:()=>G.cargo.some(c=>c.fragile||c.lic==='livestock'), run:()=>{ for(const c of G.cargo) if(c.fragile||c.lic==='livestock') c.dmg=Math.min(0.7,(c.dmg||0)+0.12); Cockpit.drawManifest();
+    UI.toast('Thrown out of warp hard. The crates slam into the hold walls: fragile cargo and livestock are shaken up','warn'); }},
+  {id:'fine', w:1, ok:P=>!!P, run:P=>{ const n=Math.max(10,Math.round(30*Econ.scale()/5)*5); Fx.cr(-n,`Thrown out of warp hard. ${P.port} traffic control fines you for an unannounced well entry`); }},
+  {id:'pax', w:0.8, ok:()=>Cargo.pax().length>0, run:()=>Rep.add(-1,'Thrown out of warp hard. Your passengers spill their drinks and will tell everyone')},
+];
+
+const Well = {
+  ahead:null,   // {P, rem, t}: the next well on your heading while in warp (P null for the sun), or null
+  glide:null,   // the planet a clean drop is coasting you in to
+  cool:0, told:null, last:null,
+  /* the nearest well on the ship's heading, and how many seconds of warp travel away its edge is */
+  scan(){ const s=G.ship; this.ahead=null; if(!s.warp||G.mode!=='flight') return null;
+    const fwd=new V3(0,0,-1).applyQuaternion(s.quat), sp=Math.max(s.speed,1); let best=null;
+    for(const P of PLANETS){ const to=P.pos.clone().sub(s.pos), d=to.length(); if(to.normalize().dot(fwd)<=0.2) continue; const rem=Math.max(0,d-P.dropR); if(!best||rem<best.rem) best={P,rem}; }
+    const sunD=s.pos.length(); if(s.pos.clone().normalize().dot(fwd)<0){ const rem=Math.max(0,sunD-SUN_R*4); if(!best||rem<best.rem) best={P:null,rem}; }
+    if(best){ best.t=best.rem/sp; if(best.t<=WELL_WARN) this.ahead=best; }
+    return this.ahead; },
+  name(P){ return P?P.name:'the sun'; },
+  key(){ return TouchUI.on?'WARP':Controls.k('warp'); },
+  update(dt){ if(this.cool>0) this.cool=Math.max(0,this.cool-dt);
+    const a=this.scan(), id=a?(a.P?a.P.idx:'sun'):null;
+    if(a&&this.told!==id){ this.told=id; UI.toast(`Gravity well ahead: ${this.name(a.P)}. ${TouchUI.on?'Tap':'Press'} ${this.key()} to drop out cleanly`,'warn'); if(Sfx.ok()){ Sfx.beep(740); setTimeout(()=>Sfx.beep(740),180); } }
+    if(!G.ship.warp) this.told=null; },
+  /* the player switched the drive off: inside the warning window it's a clean drop */
+  manual(){ const a=this.ahead; if(!a) return false; this.ahead=null; this.told=null;
+    if(a.P){ this.glide=a.P; UI.toast(`Clean drop. Coasting in to ${a.P.name}`,'good'); } else UI.toast('Clean drop, clear of the sun','good');
+    return true; },
+  /* the coast after a clean drop: fast at first, easing to cruise as the well's edge comes up. Burns fuel as warp would, for the distance */
+  coast(dt){ const P=this.glide, s=G.ship; if(!P) return; const def=SHIPS[G.shipId], to=P.pos.clone().sub(s.pos), rem=to.length()-P.dropR*0.92, fwd=new V3(0,0,-1).applyQuaternion(s.quat);
+    if(s.warp||rem<=0||to.normalize().dot(fwd)<=0.2||G.mode!=='flight'){ this.glide=null; if(rem<=0&&s.throttle<7) s.throttle=7; return; }
+    const v=Math.min(def.warp,rem*1.6+s.cruise); if(v>s.speed){ s.speed=v; if(G.fuel>0) G.fuel=Math.max(0,G.fuel-dt*1.5*(v/def.warp)*Faults.fuelMul()); } },
+  /* thrown out by a well: pick one penalty that applies, not the same as last time if there's a choice */
+  penalty(P){ this.ahead=null; this.told=null; this.glide=null;
+    let L=WELL_PENALTIES.filter(p=>p.ok(P)); if(L.length>1) L=L.filter(p=>p.id!==this.last); if(!L.length) return;
+    let r=Math.random()*L.reduce((a,p)=>a+p.w,0), p=L[0]; for(const q of L){ r-=q.w; if(r<=0){ p=q; break; } }
+    this.last=p.id; setTimeout(()=>{ if(G.mode==='flight') p.run(P); },700); },
+  reset(){ this.ahead=null; this.glide=null; this.cool=0; this.told=null; },
+};
 /* ===================== GAME ===================== */
 const G = {
   mode:'boot', credits:250, shipId:0, cargo:[], jobs:[], fuel:100, target:2, hot:null, docked:-1, playTime:0, stats:{deliveries:0,earned:0}, rep:0, hull:100, up:{hidden:false,laser:1}, paint:null, keys:{},
@@ -25711,8 +25766,8 @@ const Game = {
   cruiseSpeed(n){ return SHIPS[G.shipId].cruise*Math.pow(n/10,1.5)*Faults.speedMul(); },
   setThrottle(n){ n=clamp(Math.round(n),0,10); if(!G.sys.power||G.mode!=='flight') return; if(n!==G.ship.throttle){ G.ship.throttle=n; Sfx.click(); } },
   massLock(){ const s=G.ship; if(s.pos.length()<SUN_R*3) return true; for(const P of PLANETS) if(P.pos.distanceTo(s.pos)<P.lockR) return true; return false; },
-  canWarp(){ if(!G.sys.power) return 'NO POWER'; if(G.fuel<=0) return 'OUT OF FUEL'; if(this.massLock()) return 'MASS-LOCKED · FLY CLEAR'; return true; },
-  toggleWarp(){ const s=G.ship; if(G.mode!=='flight') return; if(Ev.hold>0&&!s.warp){ UI.toast('Fuel line attached. Hold still.','warn'); Sfx.deny(); return; } if(s.warp){ this.dropWarp('Warp disengaged'); return; } const c=this.canWarp(); if(c!==true){ UI.toast(c,'warn'); Sfx.deny(); return; } s.warp=true; Sfx.warpIn(); this.flash=0.5; },
+  canWarp(){ if(!G.sys.power) return 'NO POWER'; if(G.fuel<=0) return 'OUT OF FUEL'; if(this.massLock()) return 'MASS-LOCKED · FLY CLEAR'; if(Well.cool>0) return 'WARP COILS COOLING · '+Math.ceil(Well.cool)+' S'; return true; },
+  toggleWarp(){ const s=G.ship; if(G.mode!=='flight') return; if(Ev.hold>0&&!s.warp){ UI.toast('Fuel line attached. Hold still.','warn'); Sfx.deny(); return; } if(s.warp){ const clean=Well.manual(); this.dropWarp(clean?null:'Warp disengaged'); return; } const c=this.canWarp(); if(c!==true){ UI.toast(c,'warn'); Sfx.deny(); return; } s.warp=true; Sfx.warpIn(); this.flash=0.5; },
   dropWarp(msg, cls, hard){ const s=G.ship; if(!s.warp) return; s.warp=false; Sfx.warpOut(); this.flash=1; if(hard){ s.warpF=Math.min(s.warpF,0.12); if(s.throttle<7) s.throttle=7; } if(msg) UI.toast(msg,cls); },
   setTarget(i, quiet){ if(!quiet&&Nav.wp) Nav.clear(); if(!quiet) Mining.stop(); G.target=(i+PLANETS.length)%PLANETS.length; this.mk=0; if(!quiet&&Sfx.ok()) Sfx.beep(990); },
   setAutopilot(v){ if(v&&!G.sys.power) return; G.sys.autopilot=v; UI.toast(v?'Autopilot steering to '+Nav.target().name:'Autopilot off'); },
@@ -25774,7 +25829,7 @@ const Game = {
     const s=G.ship, T=PLANETS[G.target], up=new V3(0,1,0); G.mode='flight'; G.docked=-1; UI.hidePort(); $('keys').hidden=false; $('title').hidden=true;
     const dir=T!==P?T.pos.clone().sub(P.pos).normalize():P.sunDir.clone().negate(), side=new V3().crossVectors(dir,up).normalize();
     s.pos.copy(P.pos).addScaledVector(dir,P.r*3.7).addScaledVector(side,P.r*0.4); s.quat.copy(lookQuat(dir.clone().applyAxisAngle(up,0.36).applyAxisAngle(side,0.1),up));
-    s.speed=0; s.cruise=0; s.throttle=0; s.warp=false; s.warpF=0; s.angVel.set(0,0,0); s.departed=P.idx; Npc.clear(); Distress.cur=null; Ev.hold=0; if(Nav.wp&&Nav.wp.kind==='distress') Nav.clear(true); Customs.arm(); Escort.spawn(); Radio.cur=null; Radio.wait=10; Cine.mode=null; Walk.exit(true); Faults.badge(); Throttle.reset();
+    s.speed=0; s.cruise=0; s.throttle=0; s.warp=false; s.warpF=0; s.angVel.set(0,0,0); s.departed=P.idx; Npc.clear(); Distress.cur=null; Ev.hold=0; if(Nav.wp&&Nav.wp.kind==='distress') Nav.clear(true); Customs.arm(); Escort.spawn(); Radio.cur=null; Radio.wait=10; Cine.mode=null; Well.reset(); Walk.exit(true); Faults.badge(); Throttle.reset();
     World.scenes.list=[{scene:World.space,camera:World.spaceCam,fx:true,hud:true},{scene:World.cock,camera:World.cockCam}]; Cockpit.zoomOut(); G.head.yaw=G.head.yawT; G.head.pitch=G.head.pitchT; G.head.pos.set(0,0,0);
     this.fade=1; this.fadeCol.setRGB(launch?1:0,launch?1:0,launch?1:0); this.mk=0; this.syncCamera(0.016);
     UI.toast(launch?`Clear of ${P.name}. Destination: ${T.name}`:`Destination: ${T.name}`); this.save();
@@ -25796,14 +25851,16 @@ const Game = {
     s.quat.multiply(new Q4().setFromEuler(new THREE.Euler(s.angVel.x*dt,s.angVel.y*dt,s.angVel.z*dt))).normalize();
     s.warpF=clamp(s.warpF+(s.warp?dt*0.7:-dt*2.2),0,1);
     s.cruise=damp(s.cruise,sys.power?this.cruiseSpeed(s.throttle):0,1.4,dt); const w=s.warpF*s.warpF*(3-2*s.warpF); s.speed=s.cruise+(def.warp-s.cruise)*w*w;
+    Well.coast(dt);
     const fwd=new V3(0,0,-1).applyQuaternion(s.quat); s.vel.copy(fwd).multiplyScalar(s.speed); s.pos.addScaledVector(fwd,s.speed*dt);
     if(G.fuel>0){ G.fuel=Math.max(0,G.fuel-dt*(s.warp?1.5:0.012*s.throttle)*Faults.fuelMul()); if(G.fuel<=0){ if(s.warp) this.dropWarp('Fuel exhausted','warn'); else UI.toast('Fuel exhausted. Reserve thrusters only.','warn'); } }
     if(G.fuel<=0&&!s.warp&&(!World.nearest||World.nearest.dist>60000)) this.tow();
-    const sunD=s.pos.length(); if(s.warp&&sunD<SUN_R*4) this.dropWarp('Solar gravity well. Warp disengaged.','warn',true);
+    Well.update(dt);
+    const sunD=s.pos.length(); if(s.warp&&sunD<SUN_R*4){ const inward=s.pos.clone().normalize().dot(fwd)<0; this.dropWarp('Solar gravity well! Thrown out of warp','warn',true); if(inward) Well.penalty(null); }
     if(sunD<SUN_R*1.6){ s.pos.multiplyScalar(SUN_R*1.6/sunD); if(!this.sunWarn||G.playTime-this.sunWarn>6){ this.sunWarn=G.playTime; UI.toast('Hull temperature critical. Turn away from the star.','warn'); Sfx.deny(); } }
     s.temp=damp(s.temp,clamp(0.2+0.45*s.warpF+0.15*s.throttle/10+clamp(SUN_R*4/sunD-0.1,0,0.6)+Mining.heat*0.55+Throttle.heat*0.6,0,1),0.8,dt);
     for(const P of PLANETS){ const d=P.pos.distanceTo(s.pos);
-      if(s.warp&&d<P.dropR&&P.pos.clone().sub(s.pos).normalize().dot(fwd)>0.2) this.dropWarp(P.name+' gravity well. Warp disengaged.','good',true);
+      if(s.warp&&d<P.dropR&&P.pos.clone().sub(s.pos).normalize().dot(fwd)>0.2){ this.dropWarp(P.name+' gravity well! Thrown out of warp','warn',true); Well.penalty(P); }
       if(s.departed===P.idx&&d>P.landR*1.2) s.departed=-1;
       if(!s.warp&&s.warpF<0.2&&d<P.landR&&s.departed!==P.idx){ UI.toast(P.port+' has you. Landing is automatic.','good'); Cine.startLanding(P); return; } }
   },
