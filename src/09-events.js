@@ -212,7 +212,7 @@ const Distress = {
     const pos=s.pos.clone().addScaledVector(fwd,rnd(16000,26000)).addScaledVector(side,rnd(-9000,9000));
     c.npc=Ev.npc('derelict',pos,{sp:c.sp,seed:c.seed,name:c.name,ship:c.ship});
     Nav.set({name:c.ship.toUpperCase(),sub:'Distress beacon',kind:'distress',pos,dropR:9000,arriveR:1200,expire:300,onArrive:()=>{ if(Walk.on) this.arrived=true; else this.arrive(); },onCancel:()=>{ Ev.dismiss(c.npc); this.cur=null; Rep.add(-2,'You abandoned the rescue'); }});
-    UI.toast('Beacon locked. Press P for autopilot.','good');
+    UI.toast(`Beacon locked. Press ${Controls.k('auto')} for autopilot.`,'good');
   },
   arrive(){
     const c=this.cur; if(!c) return; G.ship.throttle=0;
@@ -322,10 +322,10 @@ const Mining = {
     if(this.pingT>0){ UI.toast(`Survey gear recharging · ${Math.ceil(this.pingT)} s`,'warn'); return; } this.pingT=6; const s=G.ship, L=F.rocks.filter(k=>k.ore>0&&k.p.distanceTo(s.pos)<8000); L.forEach(k=>k.seen=true);
     if(Sfx.ok()){ Sfx.beep(660); setTimeout(()=>Sfx.beep(990),180); } G.stats.pings=(G.stats.pings||0)+1; if(!Nav.wp&&!this.full()) this.work=true; this.chosen=null; this.pickT=0;
     const n=g=>L.filter(k=>k.g===g).length, bits=[]; if(n(3)) bits.push(n(3)+' Motherlode'); if(n(2)) bits.push(n(2)+' Rich'); const h=L.filter(k=>k.gem).length, home=L.filter(k=>k.nat==='home'&&!k.off).length;
-    UI.toast(L.length?`Survey: ${L.length} rocks in range.${bits.length?' '+bits.join(', ')+'.':' Nothing special.'}${h?` ${h} with a heart.`:''}${home?` ${home===1?'One is':home+' are'} somebody's home.`:''} Press ${TouchUI.on?'ROCK':'V'} to choose between them.`:'Survey: no rocks within range. Fly further in.','good'); },
+    UI.toast(L.length?`Survey: ${L.length} rocks in range.${bits.length?' '+bits.join(', ')+'.':' Nothing special.'}${h?` ${h} with a heart.`:''}${home?` ${home===1?'One is':home+' are'} somebody's home.`:''} Press ${TouchUI.on?'ROCK':Controls.k('rock')} to choose between them.`:'Survey: no rocks within range. Fly further in.','good'); },
   /* V: step through the best few surveyed rocks, so you choose where the autopilot takes you */
   next(){ const F=this.field; if(!F||G.mode!=='flight'||Walk.on) return; const L=F.rocks.filter(k=>k.seen&&k.ore>0&&!k.off).sort((a,b)=>this.score(a)-this.score(b)).slice(0,5);
-    if(!L.length){ UI.toast(`No surveyed rocks yet. Press ${TouchUI.on?'SURVEY':'R'} first.`,'warn'); return; } if(this.full()){ UI.toast('Hold full. Sell the ore at an assay office.','warn'); return; }
+    if(!L.length){ UI.toast(`No surveyed rocks yet. Press ${TouchUI.on?'SURVEY':Controls.k('survey')} first.`,'warn'); return; } if(this.full()){ UI.toast('Hold full. Sell the ore at an assay office.','warn'); return; }
     const i=(L.indexOf(this.guide)+1)%L.length, k=L[i]; this.chosen=this.guide=k; if(!Nav.wp) this.work=true; if(Sfx.ok()) Sfx.click(); UI.toast(`Rock ${i+1} of ${L.length}: ${this.describe(k)}`,'good'); },
   nextCrack(k){ return k&&k.nat==='brittle'?rnd(1.8,3):rnd(3.5,6); },
   say(text,cls){ this.note={t:1.6,text,cls}; },
@@ -356,7 +356,7 @@ const Mining = {
       if(field){ const came=Nav.wp&&Nav.wp.kind==='field'&&Nav.wp.field===field.idx; if(came) Nav.clear(true); if(s.warp) Game.dropWarp('Asteroid field. Warp disengaged.','warn',true);
         Pedia.learn('mining'); (G.stats.fields||(G.stats.fields={}))[field.idx]=1;
         if(this.full()) UI.toast(`${field.name}. Your hold is full, so there is nothing to cut for.`,'warn');
-        else { this.work=came||!Nav.wp; UI.toast(`${field.name}. Press ${TouchUI.on?'SURVEY':'R'} to survey the rocks. ${G.sys.autopilot&&this.work?'Autopilot is taking you to the nearest one.':`Press ${TouchUI.on?'AUTO':'P'} and the autopilot will take you to one.`}`,'good'); } } }
+        else { this.work=came||!Nav.wp; UI.toast(`${field.name}. Press ${TouchUI.on?'SURVEY':Controls.k('survey')} to survey the rocks. ${G.sys.autopilot&&this.work?'Autopilot is taking you to the nearest one.':`Press ${TouchUI.on?'AUTO':Controls.k('auto')} and the autopilot will take you to one.`}`,'good'); } } }
     // dropping out of warp on the way in
     for(const F of this.fields){ if(s.warp&&F.dist<F.R*2.6&&F.pos.clone().sub(s.pos).normalize().dot(new V3(0,0,-1).applyQuaternion(s.quat))>0.2) Game.dropWarp(F.name+'. Warp disengaged.','good',true); }
     if(this.gotT>0){ this.gotT-=dt; if(this.gotT<=0&&this.got){ const c=G.cargo.find(x=>x.kind==='ore'&&x.good===this.gotName); UI.toast(`+${this.got} ${this.gotName||'ore'} · ${c?c.qty:this.got} in the hold`,'good'); Sfx.cash(); this.got=0; } }
@@ -407,19 +407,19 @@ const Mining = {
     const set=(id,t,cls)=>{ const e=$(id); if(e.textContent!==t) e.textContent=t; if(cls!=null&&e.className!==cls) e.className=cls; }, s=G.ship, k=best||g, used=this.used(), cap=holdCap();
     set('mine-t',`${F.name} · ${F.ore}`);
     set('mine-rock',k?this.describe(k):'No rock picked'); const c=this.crack, cb=$('mine-crack'); if(cb.hidden===!!c) cb.hidden=!c; if(c){ const z=$('mine-zone'), m=$('mine-mark'); z.style.left=(c.a*100)+'%'; z.style.width=((c.b-c.a)*100)+'%'; m.style.left=(Math.min(1,c.t/c.dur)*100)+'%'; }
-    const KF=TouchUI.on?'MINE':'F', heartNow=on&&best&&best.gem&&best.ore===1, anySeen=F.rocks.some(r=>r.seen);
+    const heartNow=on&&best&&best.gem&&best.ore===1, anySeen=F.rocks.some(r=>r.seen);
     let say, cls='';
     if(used>=cap){ say='HOLD FULL · sell at an assay office'; cls='warn'; }
     else if(busy&&best){ say='Answer the call first'; cls='warn'; }
     else if(this.lock>0){ say=`LASER COOLING · ${Math.ceil(this.lock)} s`; cls='bad'; }
-    else if(c){ say=`CRACK! ${TouchUI.on?'tap CRACK':'press SPACE'} in the green`; cls='good'; }
+    else if(c){ say=`CRACK! ${TouchUI.on?'tap CRACK':'press '+Controls.k('strike').toUpperCase()} in the green`; cls='good'; }
     else if(heartNow&&!(this.heat>=this.SWEET[1])){ say=this.heat<this.SWEET[0]?'THE HEART · warm the laser first':'THE HEART · hold it in the sweet spot'; cls=this.heat<this.SWEET[0]?'warn':'good'; }
     else if(this.note){ say=this.note.text; cls=this.note.cls; }
-    else if(on){ if(this.heat<this.SWEET[0]) say='CUTTING · warming up'; else if(this.heat<this.SWEET[1]){ say='SWEET SPOT · cutting fast'; cls='good'; } else { say=`TOO HOT · let go of ${TouchUI.on?'MINE':'F'}`; cls='bad'; } }
-    else if(best){ say=this.heat>=this.SWEET[1]?'Cooling · wait a moment':`IN RANGE · hold ${TouchUI.on?'MINE':'F'} to cut`; cls=this.heat>=this.SWEET[1]?'warn':'good'; }
-    else if(!anySeen) say=`Press ${TouchUI.on?'SURVEY':'R'} to survey the rocks`;
-    else if(g) say=G.sys.autopilot?`Flying you to it · ${TouchUI.on?'ROCK':'V'} picks another`:`Press ${TouchUI.on?'AUTO':'P'}: autopilot flies you there`;
-    else say=`Hold ${TouchUI.on?'MINE':'F'} to start cutting`;
+    else if(on){ if(this.heat<this.SWEET[0]) say='CUTTING · warming up'; else if(this.heat<this.SWEET[1]){ say='SWEET SPOT · cutting fast'; cls='good'; } else { say=`TOO HOT · let go of ${TouchUI.on?'MINE':Controls.k('mine')}`; cls='bad'; } }
+    else if(best){ say=this.heat>=this.SWEET[1]?'Cooling · wait a moment':`IN RANGE · hold ${TouchUI.on?'MINE':Controls.k('mine')} to cut`; cls=this.heat>=this.SWEET[1]?'warn':'good'; }
+    else if(!anySeen) say=`Press ${TouchUI.on?'SURVEY':Controls.k('survey')} to survey the rocks`;
+    else if(g) say=G.sys.autopilot?`Flying you to it · ${TouchUI.on?'ROCK':Controls.k('rock')} picks another`:`Press ${TouchUI.on?'AUTO':Controls.k('auto')}: autopilot flies you there`;
+    else say=`Hold ${TouchUI.on?'MINE':Controls.k('mine')} to start cutting`;
     set('mine-say',say,cls); set('mine-hold',`Hold ${used} of ${cap}`);
     const h=$('mine-heat'), w=Math.round(this.heat*100)+'%'; if(h.style.width!==w) h.style.width=w; const hc=this.heat>=this.SWEET[1]?'bad':this.heat>=this.SWEET[0]?'good':''; if(h.className!==hc) h.className=hc; },
   marker(F, show){ F.mk.sprite.visible=show&&F.dist>F.R*1.6; if(!F.mk.sprite.visible) return;
@@ -579,7 +579,7 @@ const Deep = {
     Dlg.show({icon:'📡',tone:'alert',who:'Scanner · unidentified contact',text:'A derelict survey probe is drifting nearby, still blinking. Salvage could be worth a lot out here. It could also be bait.',timeout:25,mini:true,
       opts:[{t:'Go and look',sub:'A short detour',fn:()=>{ const s=G.ship, fwd=new V3(0,0,-1).applyQuaternion(s.quat), side=new V3(1,0,0).applyQuaternion(s.quat), pos=s.pos.clone().addScaledVector(fwd,rnd(14000,22000)).addScaledVector(side,rnd(-7000,7000));
           const n=Ev.npc('derelict',pos,{sp,seed,name:'Probe',ship:'Survey probe'}); Npc.label(n,'SURVEY PROBE','derelict · salvage','#ffd166');
-          Nav.set({name:'SURVEY PROBE',sub:'Salvage',kind:'salvage',pos,dropR:9000,arriveR:1200,expire:240,onArrive:()=>this.loot(n,z),onCancel:()=>Ev.dismiss(n)}); UI.toast('Probe marked. Press P for autopilot.','good'); }},
+          Nav.set({name:'SURVEY PROBE',sub:'Salvage',kind:'salvage',pos,dropR:9000,arriveR:1200,expire:240,onArrive:()=>this.loot(n,z),onCancel:()=>Ev.dismiss(n)}); UI.toast(`Probe marked. Press ${Controls.k('auto')} for autopilot.`,'good'); }},
             {t:'Leave it',sub:'Nothing out here is free'}]}); },
   loot(n, z){ G.ship.throttle=0; Ev.dismiss(n);
     if(Math.random()<0.28){ Hull.hit(rnd(9,16)*(z>=3?1.4:1),'It was booby-trapped. Of course it was'); return; }
