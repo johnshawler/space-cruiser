@@ -174,7 +174,7 @@ const Cine = {
     if(this.mode!=='port') this.camInit=true; this.P=P; const m=this.model; this.surf.scene.add(m); m.visible=true; m.position.set(0,m.userData.gearH,0); m.rotation.set(0,0.6,0); this.plasma.visible=false; this.setThrust(0,0); this.surf.dustI=0;
     Venues.showStorefronts(false); Venues.flush(); this.mode='port'; this.fade=0; this.xf=null; this.shake=0; this.ui(false); World.scenes.list=[{scene:this.surf.scene,camera:this.cam}]; if(!this.landed){ this.landed=true; Game.onLanded(P); }
   },
-  skip(){ if(this.mode==='A'||this.mode==='B'||this.mode==='C'){ this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; } else if(this.mode==='L'){ Loading.stop(); this.liftoff(); this.t=99; } else if(this.mode==='T'){ this.t=99; } },
+  skip(){ if(this.mode==='W'){ this.endTow(false); this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; return; } if(this.mode==='A'||this.mode==='B'||this.mode==='C'){ this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; } else if(this.mode==='L'){ Loading.stop(); this.liftoff(); this.t=99; } else if(this.mode==='T'){ this.t=99; } },
   /* previewed ships park on the shipyard's showroom pad, and the port camera swings over to it */
   setPreview(shipId){
     if(this.preview){ this.surf.scene.remove(this.preview); this.preview=null; } if(!this.model) return; this.model.visible=true; this.previewId=shipId;
@@ -265,6 +265,7 @@ const Cine = {
       this.fade=Math.max(0,1-t/1.0); const a=this.orbit+u*0.8, R=128-40*u; cam.up.set(0,1,0); cam.position.set(Math.cos(a)*R,5+11*(1-u),Math.sin(a)*R); cam.lookAt(m.position.x,m.position.y*0.8+3,m.position.z); fov=40;
       if(t>1.4&&t<7) this.ui(true,P.name,P.station?`${P.port} · research station · ${RISK[P.risk].name} risk`:P.port+' · '+SPECIES[P.species].name+' territory'); this.orbit2=a;
       if(t>=7.6){ this.dock(P); this.orbit=this.orbit2; }
+    } else if(this.mode==='W'){ fov=this.towUpdate(dt,time);
     } else if(this.mode==='port'){
       Models.animate(m,0,time);
       // going to another shop (or to the showroom pad and back) is a quick fade to black and back, not a flight across the port:
@@ -299,16 +300,17 @@ const Cine = {
       if(t>1.4&&t<6.2) this.ui(true,'',''); 
       this.fadeCol.set(1,1,1); this.fade=smooth(TT-1.0,TT-0.15,t); if(t>=TT){ this.setThrust(0,0); this.shake=0; this.ui(false); Loading.stop(); this.camFrom=null; World.space.add(m); m.visible=false; Game.enterFlight(P,true); return; }
     }
-    if(this.mode!=='A'&&this.mode!=='B') this.updateSurface(dt,time);
+    const space=this.mode==='A'||this.mode==='B'||this.mode==='W';
+    if(!space) this.updateSurface(dt,time);
     if(this.shake>0){ cam.position.x+=(Math.random()-0.5)*this.shake; cam.position.y+=(Math.random()-0.5)*this.shake; cam.rotateZ((Math.random()-0.5)*this.shake*0.012); }
     // near the ground the camera can see things a metre away; high above the port (take-off) the near plane moves out with
     // it, which keeps the depth buffer precise enough that the ground, pads and roofs don't flicker against each other
-    const nearW=this.mode==='A'||this.mode==='B'?1:clamp(Math.abs(cam.position.y)*0.03,1,60);
+    const nearW=space?1:clamp(Math.abs(cam.position.y)*0.03,1,60);
     // grade, depth of field and motion blur for the scene on screen
-    const onSurface=this.mode!=='A'&&this.mode!=='B'&&this.surf; World.grade(onSurface?this.surf.grade:null);
+    const onSurface=!space&&this.surf; World.grade(onSurface?this.surf.grade:null);
     World.dof=this.mode==='port'&&this.surf&&!this.preview&&this.camL?{scene:this.surf.scene,camera:cam,focus:Math.max(3,cam.position.distanceTo(this.camL)-1.2)}:null;
     World.fx('uBlur',0);   // no motion blur on the scenery, taking off or landing
     this.fovRaw=fov; if(!this.fovFixed) fov=World.fit(fov); this.fovFixed=false; if(Math.abs(cam.fov-fov)>0.01||Math.abs(cam.near-nearW)>0.05){ cam.fov=fov; cam.near=nearW; cam.updateProjectionMatrix(); }
-    World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol); World.fx('uExposure',this.mode==='A'||this.mode==='B'?1:0.74);
+    World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol); World.fx('uExposure',space?1:0.74);
   },
 };

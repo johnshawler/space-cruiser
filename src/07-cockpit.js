@@ -425,9 +425,26 @@ const Cockpit = {
     x.fillStyle='#02100a'; x.fillRect(0,0,300,300); x.strokeStyle='#0f5a3a'; x.lineWidth=1.5; for(const k of [1,0.66,0.33]){ x.beginPath(); x.arc(cx,cy,R*k,0,7); x.stroke(); }
     x.beginPath(); x.moveTo(cx-R,cy); x.lineTo(cx+R,cy); x.moveTo(cx,cy-R); x.lineTo(cx,cy+R); x.stroke();
     const sw=t*2.2; const gr=x.createLinearGradient(cx,cy,cx+Math.cos(sw)*R,cy+Math.sin(sw)*R); gr.addColorStop(0,'rgba(60,255,160,0)'); gr.addColorStop(1,'rgba(60,255,160,.7)'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath(); x.moveTo(cx,cy); x.lineTo(cx+Math.cos(sw)*R,cy+Math.sin(sw)*R); x.stroke();
-    const plot=(pos)=>{ const v=new V3().subVectors(pos,s.pos).applyQuaternion(qi); let px=v.x/range, py=v.z/range; const m=Math.hypot(px,py); let edge=false; if(m>1){ px/=m; py/=m; edge=true; } return [cx+px*R,cy+py*R,edge,v.y]; };
-    const sp=plot(new V3(0,0,0)); x.fillStyle='#ffe066'; x.beginPath(); x.arc(sp[0],sp[1],sp[2]?4:7,0,7); x.fill();
-    PLANETS.forEach((P,i)=>{ const p=plot(P.pos), tg=i===G.target; x.fillStyle=tg?'#ffb454':'#45d0ff'; x.strokeStyle=x.fillStyle; x.lineWidth=2.5; x.beginPath(); x.arc(p[0],p[1],tg?8:5,0,7); if(p[2]) x.stroke(); else x.fill(); if(tg){ x.beginPath(); x.arc(p[0],p[1],13,0,7); x.stroke(); } });
+    const plot=(pos)=>{ const v=new V3().subVectors(pos,s.pos).applyQuaternion(qi); let px=v.x/range, py=v.z/range; const m=Math.hypot(px,py); let edge=false; if(m>1){ px/=m; py/=m; edge=true; } return [cx+px*R,cy+py*R,edge,v.y,px,py]; };
+    /* the sun and the planets: a body in range is a disc (its true size once it's big enough) with its name;
+       one out of range is an arrow on the rim pointing its way. The sun, the destination and anything within four
+       ranges are named; the rest stay as arrows so the rim doesn't fill with words. */
+    const arrow=(p,col,big)=>{ const a=Math.atan2(p[5],p[4]), r0=R-(big?16:12), r1=R+1, w=big?0.075:0.055; x.fillStyle=col; x.beginPath(); x.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1); x.lineTo(cx+Math.cos(a-w)*r0,cy+Math.sin(a-w)*r0); x.lineTo(cx+Math.cos(a+w)*r0,cy+Math.sin(a+w)*r0); x.closePath(); x.fill(); };
+    const placed=[], name=(p,str,col)=>{ x.font=`600 20px ${FONT_MONO}`; x.textAlign='center'; x.textBaseline='middle'; const w=x.measureText(str).width;
+      // a name that would sit on one already drawn steps in towards the middle until it is clear
+      let tx=p[0], ty=p[1], dx=0, dy=1; if(p[2]){ const a=Math.atan2(p[5],p[4]); tx=cx+Math.cos(a)*(R-36); ty=cy+Math.sin(a)*(R-36); dx=-Math.cos(a); dy=-Math.sin(a); } else { const dn=p[1]>cy+R-30; ty=p[1]+(dn?-20:20); dy=dn?-1:1; }
+      const hit=()=>placed.some(q=>Math.abs(q[0]-tx)<(q[2]+w)/2+6&&Math.abs(q[1]-ty)<24);
+      for(let k=0;k<6;k++){ tx=clamp(tx,w/2+4,296-w/2); ty=clamp(ty,14,286); if(!hit()) break; tx+=dx*24; ty+=dy*24; }
+      placed.push([tx,ty,w]); x.fillStyle='rgba(2,16,10,0.8)'; x.fillRect(tx-w/2-3,ty-11,w+6,22); x.fillStyle=col; x.fillText(str,tx,ty); };
+    const short=P=>{ const w=P.name.split(' '); return (w.length>1&&/^(Listening|Cryo|Calibration|Beacon)$/.test(w[0])?w[w.length-1]:w[0]).toUpperCase().slice(0,10); };
+    const bodies=PLANETS.map((P,i)=>({P,i,p:plot(P.pos),d:P.pos.distanceTo(s.pos),tg:i===G.target&&!Nav.wp})).sort((a,b)=>b.d-a.d);
+    for(const b of bodies){ const col=b.tg?'#ffb454':(b.P.pal&&b.P.pal.atm)||'#45d0ff';
+      if(b.p[2]) arrow(b.p,col,b.tg);
+      else { const rr=Math.max(b.tg?7:5,Math.min(R*0.9,b.P.r/range*R)); x.fillStyle=col; x.beginPath(); x.arc(b.p[0],b.p[1],rr,0,7); x.fill(); if(b.tg){ x.strokeStyle=col; x.lineWidth=2.5; x.beginPath(); x.arc(b.p[0],b.p[1],rr+6,0,7); x.stroke(); } } }
+    const sp=plot(new V3(0,0,0)), sunCol='#ffe066';
+    if(sp[2]) arrow(sp,sunCol,true); else { const rr=Math.max(8,Math.min(R*0.9,SUN_R/range*R)); x.strokeStyle=sunCol; x.lineWidth=2.5; for(let k=0;k<8;k++){ const a=k*Math.PI/4+t*0.3; x.beginPath(); x.moveTo(sp[0]+Math.cos(a)*(rr+3),sp[1]+Math.sin(a)*(rr+3)); x.lineTo(sp[0]+Math.cos(a)*(rr+9),sp[1]+Math.sin(a)*(rr+9)); x.stroke(); } x.fillStyle=sunCol; x.beginPath(); x.arc(sp[0],sp[1],rr,0,7); x.fill(); }
+    name(sp,'SUN',sunCol);
+    for(const b of bodies.slice().reverse()) if(b.tg||b.d<range*4) name(b.p,short(b.P),b.tg?'#ffb454':'#bfefff');
     for(const n of Npc.list){ const p=plot(n.pos); if(p[2]) continue; x.fillStyle=SPECIES[n.pilot.sp].col; x.beginPath(); x.moveTo(p[0],p[1]-6); x.lineTo(p[0]+5,p[1]+4); x.lineTo(p[0]-5,p[1]+4); x.fill(); }
     x.fillStyle='#b8ffd8'; x.beginPath(); x.moveTo(cx,cy-8); x.lineTo(cx+6,cy+6); x.lineTo(cx-6,cy+6); x.fill();
     S.tex.needsUpdate=true;

@@ -147,12 +147,12 @@ void main(){ float r=length(vL.xy); float t=(r-uIn)/(uOut-uIn);
   gl_FragColor=vec4(col*lit*sh*1.7,a*0.92); }`;
 
 GLSL.sunFrag = `
-uniform float uTime; varying vec3 vP; varying vec3 vN; varying vec3 vW;
+uniform float uTime; uniform float uDim; varying vec3 vP; varying vec3 vN; varying vec3 vW;
 ${GLSL.noise}
 void main(){ vec3 V=normalize(cameraPosition-vW); float mu=max(dot(normalize(vN),V),0.0);
   float n=fbm(vP*6.0+vec3(0.0,uTime*0.03,0.0),5)*0.5+0.5; float n2=fbm(vP*22.0+uTime*0.05,4)*0.5+0.5;
   vec3 col=mix(vec3(1.0,0.45,0.08),vec3(1.0,0.92,0.7),n*0.7+n2*0.3);
-  col*=(0.55+0.45*pow(mu,0.5))*9.0;
+  col*=(0.55+0.45*pow(mu,0.5))*9.0*uDim;
   gl_FragColor=vec4(col,1.0); }`;
 
 GLSL.skyVert = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;

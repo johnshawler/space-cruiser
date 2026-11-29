@@ -88,7 +88,7 @@ const Game = {
   tow(msg, fee){
     if(this.towing) return; this.towing=true; Pedia.learn('tow'); UI.toast(msg||'Out of fuel. A Grondar tow-barge has been called. It is not in a hurry.','warn');
     const far=[1,1.6,2.6,3.6][Deep.z]; if(far>1) setTimeout(()=>UI.toast(`Deep-space tow. The barge charges by the light-second, and it is a long way out.`,'warn'),1800);
-    setTimeout(()=>{ this.towing=false; if(G.mode!=='flight') return; const P=World.nearest||PLANETS[0]; this.towFee=Math.round((fee||150)*far*Econ.scale()/10)*10; const out=G.ship.pos.clone().sub(P.pos).normalize(); G.ship.pos.copy(P.pos).addScaledVector(out,P.landR*1.2); G.ship.departed=-1; Cine.startLanding(P); },3500);
+    setTimeout(()=>{ this.towing=false; if(G.mode!=='flight') return; const P=World.nearest||PLANETS[0]; this.towFee=Math.round((fee||150)*far*Econ.scale()/10)*10; G.ship.departed=-1; Cine.startTow(P); },2500);
   },
 
   updateFlight(dt){
@@ -147,8 +147,8 @@ const Game = {
     World.update(dt,s.pos,fov);
     if(G.mode==='flight'||G.mode==='title'){
       this.flash=Math.max(0,this.flash-dt*2.2); this.fade=Math.max(0,this.fade-dt*1.1); World.fx('uExposure',1); World.fx('uWarp',s.warpF); World.fx('uBlur',0); World.layerFx.blur=s.warpF*0.7+clamp((s.speed-900)/4000,0,0.3); World.layerFx.warp=s.warpF; World.grade(null); World.dof=null; World.fx('uFlash',this.flash*this.flash); World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol);
-      World.tunnel.visible=s.warpF>0.02; World.tunnelMat.uniforms.uWarp.value=s.warpF; if(World.bloom) World.bloom.strength=Walk.on?0.35:0.75+s.warpF*0.7;
-    } else { World.fx('uWarp',0); World.layerFx.blur=World.layerFx.warp=0; if(G.mode!=='port'&&G.mode!=='landing'&&G.mode!=='takeoff'){ World.fx('uBlur',0); World.grade(null); World.dof=null; } World.fx('uFlash',0); World.tunnel.visible=false; if(World.bloom) World.bloom.strength=Cine.mode==='A'||Cine.mode==='B'?0.7:0.4; }
+      World.tunnel.visible=s.warpF>0.02; World.tunnelMat.uniforms.uWarp.value=s.warpF; const vz=Walk.on?0:G.sys.visor; World.sunDim(1-0.9*vz); if(World.bloom) World.bloom.strength=Walk.on?0.35:(0.75+s.warpF*0.7)*(1-0.45*vz);
+    } else { World.sunDim(1); World.fx('uWarp',0); World.layerFx.blur=World.layerFx.warp=0; if(G.mode!=='port'&&G.mode!=='landing'&&G.mode!=='takeoff'){ World.fx('uBlur',0); World.grade(null); World.dof=null; } World.fx('uFlash',0); World.tunnel.visible=false; if(World.bloom) World.bloom.strength=Cine.mode==='A'||Cine.mode==='B'||Cine.mode==='W'?0.7:0.4; }
     // the colour grade of the bespoke place you're in: a shop room, the walkable deck or the cockpit
     const VA=Venues.active; World.lut(G.mode==='port'&&VA&&!Venues.moving?VA.grade:G.mode==='flight'||G.mode==='title'?(Walk.on?Interior.grade:Cockpit.grade):null,dt);
     SysMap.update(dt,t); Dlg.update(dt); TouchUI.update(dt,t);

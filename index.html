@@ -422,7 +422,7 @@ body.flying #dlg .opt small{font-size:16px}
   <div id="cine-title"><h2 id="cine-h"></h2><p id="cine-p"></p></div>
   <button id="skip" hidden>Skip ▸ Space</button>
   <div id="tooltip" hidden></div>
-  <div id="keys" hidden><span class="kb-only" data-k="? Help · {pedia} Pedia · {map} Map · {hold} Hold · {scoop} Scoop · {walk} Walk · {auto} Autopilot">? Help · O Pedia · M Map · I Hold · B Scoop · L Walk · P Autopilot</span><span class="touch-only">Drag the view to look · Double-tap a panel to lean in</span></div>
+  <div id="keys" hidden><span class="touch-only">Drag the view to look · Double-tap a panel to lean in</span></div>
   <div id="caption" hidden aria-live="polite"></div>
 
   <div id="touch" aria-label="Touch controls">
@@ -520,7 +520,7 @@ body.flying #dlg .opt small{font-size:16px}
   <section id="title">
     <div class="eyebrow">Nine worlds · four far stations · no questions</div>
     <h1>Long <span>Haul</span></h1>
-    <div class="byline">By John Shawler &amp; Claude · v0.61</div>
+    <div class="byline">By John Shawler &amp; Claude · v0.62</div>
     <p class="pitch">You own one tired freighter and a hold full of someone else's problems. Pick up cargo, cross the system, land, get paid. Buy a better ship. Talk to the neighbours.</p>
     <div class="row">
       <button class="big" id="btn-new" disabled>Loading…</button>
@@ -18386,7 +18386,7 @@ function sinkBelow(o, y){ o.updateMatrixWorld(true); _flBox.setFromObject(o); re
 /* text that reads over anything (a bright planet, a sunlit sky): a dark plate behind it and a dark outline around the letters.
    Uses the context's current font and textAlign; y is the baseline. */
 function plateText(x, str, cx, y, maxW, col, pad=10){ const w=Math.min(maxW||1e9,x.measureText(str).width), fs=parseInt(x.font.match(/(\d+)px/)[1],10), a=x.textAlign;
-  const left=a==='center'?cx-w/2:a==='right'||a==='end'?cx-w:cx; x.save(); x.globalAlpha=1; x.fillStyle='rgba(4,8,12,0.68)'; const r=Math.min(14,fs*0.3);
+  const left=a==='center'?cx-w/2:a==='right'||a==='end'?cx-w:cx; x.save(); x.globalAlpha=1; x.fillStyle='rgba(4,8,12,0.88)'; const r=Math.min(14,fs*0.3);
   x.beginPath(); if(x.roundRect) x.roundRect(left-pad,y-fs*0.86,w+pad*2,fs*1.16,r); else x.rect(left-pad,y-fs*0.86,w+pad*2,fs*1.16); x.fill();
   x.lineJoin='round'; x.lineWidth=Math.max(3,fs*0.14); x.strokeStyle='rgba(0,0,0,0.85)'; x.strokeText(str,cx,y,maxW); x.fillStyle=col; x.fillText(str,cx,y,maxW); x.restore(); }
 function makeCanvas(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
@@ -18874,12 +18874,12 @@ void main(){ float r=length(vL.xy); float t=(r-uIn)/(uOut-uIn);
   gl_FragColor=vec4(col*lit*sh*1.7,a*0.92); }`;
 
 GLSL.sunFrag = `
-uniform float uTime; varying vec3 vP; varying vec3 vN; varying vec3 vW;
+uniform float uTime; uniform float uDim; varying vec3 vP; varying vec3 vN; varying vec3 vW;
 ${GLSL.noise}
 void main(){ vec3 V=normalize(cameraPosition-vW); float mu=max(dot(normalize(vN),V),0.0);
   float n=fbm(vP*6.0+vec3(0.0,uTime*0.03,0.0),5)*0.5+0.5; float n2=fbm(vP*22.0+uTime*0.05,4)*0.5+0.5;
   vec3 col=mix(vec3(1.0,0.45,0.08),vec3(1.0,0.92,0.7),n*0.7+n2*0.3);
-  col*=(0.55+0.45*pow(mu,0.5))*9.0;
+  col*=(0.55+0.45*pow(mu,0.5))*9.0*uDim;
   gl_FragColor=vec4(col,1.0); }`;
 
 GLSL.skyVert = `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`;
@@ -19180,9 +19180,24 @@ ScenesPass.prototype.render=function(renderer, wb, rb){
       const u=this.streak.uniforms; u.tDiffuse.value=this.tmp.texture; u.uBlur.value=fx.blur; u.uWarp.value=fx.warp;
       renderer.setRenderTarget(out); renderer.render(this.quad,this.qcam);
     } else renderer.render(L.scene,L.camera);
-    if(L.hud){ const bg=L.scene.background; L.scene.background=null; renderer.clearDepth(); L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; }
+    if(L.hud&&!(World.hudPass&&World.composer&&!this.renderToScreen)){ const bg=L.scene.background; L.scene.background=null; renderer.clearDepth(); L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; }
   }
 };
+
+/* The labels (layer 1) again, drawn after the bloom so the sun's glare can never wash out a name or a distance, and
+   after the visor so it never dims them. The cockpit drawn over the space view first marks its opaque parts in the
+   stencil, so a label still goes behind the frame and the dash, as it did when it was drawn under them. */
+function HudPass(){ this.enabled=true; this.needsSwap=false; this.clear=false; this.renderToScreen=false; }
+HudPass.prototype.setSize=function(){};
+HudPass.prototype.render=function(renderer, wb, rb){
+  const S=World.scenes, i=S.list.findIndex(l=>l.hud); if(i<0) return; const L=S.list[i];
+  renderer.setRenderTarget(this.renderToScreen?null:rb); renderer.autoClear=false; renderer.clear(false,true,true);
+  const m=this.mask||(this.mask=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:1,
+    stencilFunc:THREE.AlwaysStencilFunc,stencilFail:THREE.ReplaceStencilOp,stencilZFail:THREE.ReplaceStencilOp,stencilZPass:THREE.ReplaceStencilOp}));
+  const see=o=>o.isSprite||o.isPoints||o.isLine||o.userData.glass||/windshield|glass/i.test(o.name)||[].concat(o.material).some(mt=>mt&&(mt.transparent||mt.opacity<1||/glass/i.test(mt.name||'')));
+  for(let j=i+1;j<S.list.length;j++){ const C=S.list[j], hidden=[]; C.scene.traverse(o=>{ if(o.visible&&(o.isMesh||o.isSprite||o.isPoints||o.isLine)&&see(o)){ o.visible=false; hidden.push(o); } });
+    const bg=C.scene.background; C.scene.background=null; C.scene.overrideMaterial=m; renderer.render(C.scene,C.camera); C.scene.overrideMaterial=null; C.scene.background=bg; for(const o of hidden) o.visible=true; }
+  const bg=L.scene.background; L.scene.background=null; L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; };
 
 /* graphics quality: 'high' adds depth of field, floor reflections and multisample anti-aliasing; 'balanced' leaves them out.
    Touch devices (iPad, phones) start on balanced, everything else on high; the choice is remembered. */
@@ -19192,7 +19207,11 @@ const GFX = { high: (()=>{ try{ const v=localStorage.getItem('lh-gfx'); if(v) re
 const World = {
   layerFx:{blur:0,warp:0},
   /* labels that float in space: drawn in their own sharp pass, after the speed streaks */
-  hud(o){ o.layers.set(1); return o; },
+  /* the sun visor: k is how much of the sun's light gets through (1 = all). It dims the sun and its glare before the
+     bloom sees them, which a dark pane over the windshield alone can't do: the sun is many times brighter than white */
+  sunDim(k){ if(!this.sunMat||this._dim===k) return; this._dim=k; this.sunMat.uniforms.uDim.value=k; this.corona.material.color.copy(this.sunCols[0]).multiplyScalar(k); this.sunFar.material.color.copy(this.sunCols[1]).multiplyScalar(k); },
+  hud(o){ o.layers.set(1); for(const mt of [].concat(o.material||[])) Object.assign(mt,{stencilWrite:true,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,
+    stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp,stencilZPass:THREE.KeepStencilOp}); return o; },
   dpr:1, frameMs:16, slowT:0, sunDir:new V3(1,0,0), time:0,
   init(canvas){
     const r=this.renderer=new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
@@ -19234,10 +19253,10 @@ const World = {
     const p=new THREE.Points(g,this.starMat); p.frustumCulled=false; this.space.add(p);
   },
   buildSun(){
-    this.sunMat=new THREE.ShaderMaterial({vertexShader:GLSL.planetVert,fragmentShader:GLSL.sunFrag,uniforms:{uTime:{value:0}}});
+    this.sunMat=new THREE.ShaderMaterial({vertexShader:GLSL.planetVert,fragmentShader:GLSL.sunFrag,uniforms:{uTime:{value:0},uDim:{value:1}}});
     this.universe.add(new THREE.Mesh(new THREE.SphereGeometry(SUN_R,64,40),this.sunMat));
-    const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(3,2.1,1.2),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true})); corona.scale.setScalar(SUN_R*11); this.universe.add(corona);
-    const far=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(2.2,1.9,1.5),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,sizeAttenuation:false})); far.scale.setScalar(0.22); this.universe.add(far);
+    const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(3,2.1,1.2),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true})); corona.scale.setScalar(SUN_R*11); this.universe.add(corona); this.corona=corona;
+    const far=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(2.2,1.9,1.5),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,sizeAttenuation:false})); far.scale.setScalar(0.22); this.universe.add(far); this.sunFar=far; this.sunCols=[corona.material.color.clone(),far.material.color.clone()];
   },
   buildPlanets(){
     PLANETS.forEach((P,i)=>{
@@ -19340,6 +19359,7 @@ const World = {
     this.dofPass.enabled=false; this.composer.addPass(this.dofPass);
     this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),0.75,0.6,1.0);
     this.composer.addPass(this.bloom);
+    this.hudPass=new HudPass(); this.composer.addPass(this.hudPass);
     this.post=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uExposure:{value:1},uWarp:{value:0},uFade:{value:0},uFlash:{value:0},uFadeCol:{value:new THREE.Color(0,0,0)},uBlur:{value:0},uSat:{value:1},uContrast:{value:1},uLift:{value:new THREE.Color(0,0,0)},uGain:{value:new THREE.Color(1,1,1)},uLut:{value:null},uLutMix:{value:0}},vertexShader:GLSL.postVert,fragmentShader:GLSL.postFrag});
     this.composer.addPass(this.post);
     if(THREE.FXAAShader){ this.fxaa=new THREE.ShaderPass(THREE.FXAAShader); this.composer.addPass(this.fxaa); }
@@ -19877,9 +19897,26 @@ const Cockpit = {
     x.fillStyle='#02100a'; x.fillRect(0,0,300,300); x.strokeStyle='#0f5a3a'; x.lineWidth=1.5; for(const k of [1,0.66,0.33]){ x.beginPath(); x.arc(cx,cy,R*k,0,7); x.stroke(); }
     x.beginPath(); x.moveTo(cx-R,cy); x.lineTo(cx+R,cy); x.moveTo(cx,cy-R); x.lineTo(cx,cy+R); x.stroke();
     const sw=t*2.2; const gr=x.createLinearGradient(cx,cy,cx+Math.cos(sw)*R,cy+Math.sin(sw)*R); gr.addColorStop(0,'rgba(60,255,160,0)'); gr.addColorStop(1,'rgba(60,255,160,.7)'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath(); x.moveTo(cx,cy); x.lineTo(cx+Math.cos(sw)*R,cy+Math.sin(sw)*R); x.stroke();
-    const plot=(pos)=>{ const v=new V3().subVectors(pos,s.pos).applyQuaternion(qi); let px=v.x/range, py=v.z/range; const m=Math.hypot(px,py); let edge=false; if(m>1){ px/=m; py/=m; edge=true; } return [cx+px*R,cy+py*R,edge,v.y]; };
-    const sp=plot(new V3(0,0,0)); x.fillStyle='#ffe066'; x.beginPath(); x.arc(sp[0],sp[1],sp[2]?4:7,0,7); x.fill();
-    PLANETS.forEach((P,i)=>{ const p=plot(P.pos), tg=i===G.target; x.fillStyle=tg?'#ffb454':'#45d0ff'; x.strokeStyle=x.fillStyle; x.lineWidth=2.5; x.beginPath(); x.arc(p[0],p[1],tg?8:5,0,7); if(p[2]) x.stroke(); else x.fill(); if(tg){ x.beginPath(); x.arc(p[0],p[1],13,0,7); x.stroke(); } });
+    const plot=(pos)=>{ const v=new V3().subVectors(pos,s.pos).applyQuaternion(qi); let px=v.x/range, py=v.z/range; const m=Math.hypot(px,py); let edge=false; if(m>1){ px/=m; py/=m; edge=true; } return [cx+px*R,cy+py*R,edge,v.y,px,py]; };
+    /* the sun and the planets: a body in range is a disc (its true size once it's big enough) with its name;
+       one out of range is an arrow on the rim pointing its way. The sun, the destination and anything within four
+       ranges are named; the rest stay as arrows so the rim doesn't fill with words. */
+    const arrow=(p,col,big)=>{ const a=Math.atan2(p[5],p[4]), r0=R-(big?16:12), r1=R+1, w=big?0.075:0.055; x.fillStyle=col; x.beginPath(); x.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1); x.lineTo(cx+Math.cos(a-w)*r0,cy+Math.sin(a-w)*r0); x.lineTo(cx+Math.cos(a+w)*r0,cy+Math.sin(a+w)*r0); x.closePath(); x.fill(); };
+    const placed=[], name=(p,str,col)=>{ x.font=`600 20px ${FONT_MONO}`; x.textAlign='center'; x.textBaseline='middle'; const w=x.measureText(str).width;
+      // a name that would sit on one already drawn steps in towards the middle until it is clear
+      let tx=p[0], ty=p[1], dx=0, dy=1; if(p[2]){ const a=Math.atan2(p[5],p[4]); tx=cx+Math.cos(a)*(R-36); ty=cy+Math.sin(a)*(R-36); dx=-Math.cos(a); dy=-Math.sin(a); } else { const dn=p[1]>cy+R-30; ty=p[1]+(dn?-20:20); dy=dn?-1:1; }
+      const hit=()=>placed.some(q=>Math.abs(q[0]-tx)<(q[2]+w)/2+6&&Math.abs(q[1]-ty)<24);
+      for(let k=0;k<6;k++){ tx=clamp(tx,w/2+4,296-w/2); ty=clamp(ty,14,286); if(!hit()) break; tx+=dx*24; ty+=dy*24; }
+      placed.push([tx,ty,w]); x.fillStyle='rgba(2,16,10,0.8)'; x.fillRect(tx-w/2-3,ty-11,w+6,22); x.fillStyle=col; x.fillText(str,tx,ty); };
+    const short=P=>{ const w=P.name.split(' '); return (w.length>1&&/^(Listening|Cryo|Calibration|Beacon)$/.test(w[0])?w[w.length-1]:w[0]).toUpperCase().slice(0,10); };
+    const bodies=PLANETS.map((P,i)=>({P,i,p:plot(P.pos),d:P.pos.distanceTo(s.pos),tg:i===G.target&&!Nav.wp})).sort((a,b)=>b.d-a.d);
+    for(const b of bodies){ const col=b.tg?'#ffb454':(b.P.pal&&b.P.pal.atm)||'#45d0ff';
+      if(b.p[2]) arrow(b.p,col,b.tg);
+      else { const rr=Math.max(b.tg?7:5,Math.min(R*0.9,b.P.r/range*R)); x.fillStyle=col; x.beginPath(); x.arc(b.p[0],b.p[1],rr,0,7); x.fill(); if(b.tg){ x.strokeStyle=col; x.lineWidth=2.5; x.beginPath(); x.arc(b.p[0],b.p[1],rr+6,0,7); x.stroke(); } } }
+    const sp=plot(new V3(0,0,0)), sunCol='#ffe066';
+    if(sp[2]) arrow(sp,sunCol,true); else { const rr=Math.max(8,Math.min(R*0.9,SUN_R/range*R)); x.strokeStyle=sunCol; x.lineWidth=2.5; for(let k=0;k<8;k++){ const a=k*Math.PI/4+t*0.3; x.beginPath(); x.moveTo(sp[0]+Math.cos(a)*(rr+3),sp[1]+Math.sin(a)*(rr+3)); x.lineTo(sp[0]+Math.cos(a)*(rr+9),sp[1]+Math.sin(a)*(rr+9)); x.stroke(); } x.fillStyle=sunCol; x.beginPath(); x.arc(sp[0],sp[1],rr,0,7); x.fill(); }
+    name(sp,'SUN',sunCol);
+    for(const b of bodies.slice().reverse()) if(b.tg||b.d<range*4) name(b.p,short(b.P),b.tg?'#ffb454':'#bfefff');
     for(const n of Npc.list){ const p=plot(n.pos); if(p[2]) continue; x.fillStyle=SPECIES[n.pilot.sp].col; x.beginPath(); x.moveTo(p[0],p[1]-6); x.lineTo(p[0]+5,p[1]+4); x.lineTo(p[0]-5,p[1]+4); x.fill(); }
     x.fillStyle='#b8ffd8'; x.beginPath(); x.moveTo(cx,cy-8); x.lineTo(cx+6,cy+6); x.lineTo(cx-6,cy+6); x.fill();
     S.tex.needsUpdate=true;
@@ -20154,7 +20191,7 @@ const Cine = {
     if(this.mode!=='port') this.camInit=true; this.P=P; const m=this.model; this.surf.scene.add(m); m.visible=true; m.position.set(0,m.userData.gearH,0); m.rotation.set(0,0.6,0); this.plasma.visible=false; this.setThrust(0,0); this.surf.dustI=0;
     Venues.showStorefronts(false); Venues.flush(); this.mode='port'; this.fade=0; this.xf=null; this.shake=0; this.ui(false); World.scenes.list=[{scene:this.surf.scene,camera:this.cam}]; if(!this.landed){ this.landed=true; Game.onLanded(P); }
   },
-  skip(){ if(this.mode==='A'||this.mode==='B'||this.mode==='C'){ this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; } else if(this.mode==='L'){ Loading.stop(); this.liftoff(); this.t=99; } else if(this.mode==='T'){ this.t=99; } },
+  skip(){ if(this.mode==='W'){ this.endTow(false); this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; return; } if(this.mode==='A'||this.mode==='B'||this.mode==='C'){ this.fadeCol.setRGB(0,0,0); this.dock(this.P); this.fade=1; } else if(this.mode==='L'){ Loading.stop(); this.liftoff(); this.t=99; } else if(this.mode==='T'){ this.t=99; } },
   /* previewed ships park on the shipyard's showroom pad, and the port camera swings over to it */
   setPreview(shipId){
     if(this.preview){ this.surf.scene.remove(this.preview); this.preview=null; } if(!this.model) return; this.model.visible=true; this.previewId=shipId;
@@ -20245,6 +20282,7 @@ const Cine = {
       this.fade=Math.max(0,1-t/1.0); const a=this.orbit+u*0.8, R=128-40*u; cam.up.set(0,1,0); cam.position.set(Math.cos(a)*R,5+11*(1-u),Math.sin(a)*R); cam.lookAt(m.position.x,m.position.y*0.8+3,m.position.z); fov=40;
       if(t>1.4&&t<7) this.ui(true,P.name,P.station?`${P.port} · research station · ${RISK[P.risk].name} risk`:P.port+' · '+SPECIES[P.species].name+' territory'); this.orbit2=a;
       if(t>=7.6){ this.dock(P); this.orbit=this.orbit2; }
+    } else if(this.mode==='W'){ fov=this.towUpdate(dt,time);
     } else if(this.mode==='port'){
       Models.animate(m,0,time);
       // going to another shop (or to the showroom pad and back) is a quick fade to black and back, not a flight across the port:
@@ -20279,17 +20317,18 @@ const Cine = {
       if(t>1.4&&t<6.2) this.ui(true,'',''); 
       this.fadeCol.set(1,1,1); this.fade=smooth(TT-1.0,TT-0.15,t); if(t>=TT){ this.setThrust(0,0); this.shake=0; this.ui(false); Loading.stop(); this.camFrom=null; World.space.add(m); m.visible=false; Game.enterFlight(P,true); return; }
     }
-    if(this.mode!=='A'&&this.mode!=='B') this.updateSurface(dt,time);
+    const space=this.mode==='A'||this.mode==='B'||this.mode==='W';
+    if(!space) this.updateSurface(dt,time);
     if(this.shake>0){ cam.position.x+=(Math.random()-0.5)*this.shake; cam.position.y+=(Math.random()-0.5)*this.shake; cam.rotateZ((Math.random()-0.5)*this.shake*0.012); }
     // near the ground the camera can see things a metre away; high above the port (take-off) the near plane moves out with
     // it, which keeps the depth buffer precise enough that the ground, pads and roofs don't flicker against each other
-    const nearW=this.mode==='A'||this.mode==='B'?1:clamp(Math.abs(cam.position.y)*0.03,1,60);
+    const nearW=space?1:clamp(Math.abs(cam.position.y)*0.03,1,60);
     // grade, depth of field and motion blur for the scene on screen
-    const onSurface=this.mode!=='A'&&this.mode!=='B'&&this.surf; World.grade(onSurface?this.surf.grade:null);
+    const onSurface=!space&&this.surf; World.grade(onSurface?this.surf.grade:null);
     World.dof=this.mode==='port'&&this.surf&&!this.preview&&this.camL?{scene:this.surf.scene,camera:cam,focus:Math.max(3,cam.position.distanceTo(this.camL)-1.2)}:null;
     World.fx('uBlur',0);   // no motion blur on the scenery, taking off or landing
     this.fovRaw=fov; if(!this.fovFixed) fov=World.fit(fov); this.fovFixed=false; if(Math.abs(cam.fov-fov)>0.01||Math.abs(cam.near-nearW)>0.05){ cam.fov=fov; cam.near=nearW; cam.updateProjectionMatrix(); }
-    World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol); World.fx('uExposure',this.mode==='A'||this.mode==='B'?1:0.74);
+    World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol); World.fx('uExposure',space?1:0.74);
   },
 };
 /* ===================== CHARACTER MODELS ===================== */
@@ -22622,6 +22661,114 @@ const Bake = (() => {
     const mesh = new THREE.Mesh(g, beamMaterial()); mesh.renderOrder = 5; mesh.frustumCulled = false; mesh.userData.fx = true; R.add(mesh); V.beams = mesh; }
   return { room, probe, useProbe, beams, decals, detailLive, floorMirror };
 })();
+/* ---------- the tow: its own cutscene ----------
+   Out of fuel (or with a breached hull) a Grondar tow-barge comes for you. Three shots, about twelve seconds:
+   1. dead in space: the ship drifts dark, the barge noses in from the distance and swings its stern round;
+   2. the tow line shoots across and locks on with a clunk, the barge lights its engines and takes up the slack;
+   3. a cut to the planet: the barge hauls you in, lets go of the line and peels away, and the landing takes over.
+   The barge is built here from plain shapes: a squat yellow tug with a cab, a tow boom and two big engine bells. */
+const TOW_T = { arrive:4.2, latch:5.4, pull:7.4, cut:8.0, release:11.0, end:12.4 };
+
+function buildBarge(L){
+  const g=new THREE.Group(), std=(c,r,m,ex)=>new THREE.MeshStandardMaterial(Object.assign({color:C(c),roughness:r,metalness:m},ex||{}));
+  const hull=std('#b98a2a',0.7,0.25), dark=std('#2b2d31',0.7,0.5), steel=std('#8a9099',0.4,0.8), glass=new THREE.MeshBasicMaterial({color:HDR('#ffd9a0',1.6)});
+  // hazard stripes on the stern, where the line comes out
+  const cv=makeCanvas(256,128), x=cv.getContext('2d'); x.fillStyle='#e3b230'; x.fillRect(0,0,256,128); x.fillStyle='#1d1d1f';
+  for(let i=-4;i<12;i++){ x.beginPath(); x.moveTo(i*32,0); x.lineTo(i*32+16,0); x.lineTo(i*32-48,128); x.lineTo(i*32-64,128); x.closePath(); x.fill(); }
+  const stripes=new THREE.MeshStandardMaterial({map:canvasTex(cv),roughness:0.6,metalness:0.3});
+  const box=(w,h,d,mat,px,py,pz)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(px,py,pz); g.add(m); return m; };
+  // the barge faces -z (its nose); the stern and the boom are at +z
+  box(1.5*L,0.62*L,2.3*L,hull,0,0,0);
+  box(1.56*L,0.12*L,2.34*L,dark,0,-0.2*L,0);                  // a dark rubbing strake round the hull
+  box(1.5*L,0.62*L,0.02*L,stripes,0,0,1.16*L);                 // striped stern plate
+  box(0.8*L,0.36*L,0.62*L,hull,0,0.48*L,-0.7*L);               // the cab
+  box(0.82*L,0.1*L,0.2*L,glass,0,0.52*L,-1.02*L);              // its lit windscreen
+  for(const sx of [-1,1]){ box(0.06*L,0.06*L,0.06*L,glass,sx*0.36*L,0.52*L,-0.52*L); }
+  // the tow boom: an A-frame over the stern with a winch drum at its tip
+  for(const sx of [-1,1]){ const a=new THREE.Mesh(new THREE.CylinderGeometry(0.05*L,0.05*L,1.0*L,8),steel); a.position.set(sx*0.32*L,0.62*L,0.95*L); a.rotation.set(0.75,0,sx*0.25); g.add(a); }
+  const drum=new THREE.Mesh(new THREE.CylinderGeometry(0.12*L,0.12*L,0.5*L,14),dark); drum.rotation.z=Math.PI/2; drum.position.set(0,0.98*L,1.3*L); g.add(drum);
+  // two engine bells at the back, low, either side of the stern plate
+  const flames=[]; for(const sx of [-1,1]){ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.2*L,0.32*L,0.5*L,16,1,true),steel); b.rotation.x=Math.PI/2; b.position.set(sx*0.48*L,-0.12*L,1.38*L); g.add(b);
+    const f=new THREE.Mesh(new THREE.ConeGeometry(0.26*L,1.6*L,14,1,true),new THREE.MeshBasicMaterial({color:HDR('#ff9a3a',2.2),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+    f.rotation.x=-Math.PI/2; f.position.set(sx*0.48*L,-0.12*L,2.3*L); g.add(f); flames.push(f); }
+  // amber beacons on the cab roof and the boom, blinking out of step
+  const beacons=[]; for(const [px,py,pz] of [[0,0.7*L,-0.7*L],[0.0,1.12*L,1.3*L]]){ const s=new THREE.Mesh(new THREE.SphereGeometry(0.07*L,10,8),new THREE.MeshBasicMaterial({color:HDR('#ffb020',3)})); s.position.set(px,py,pz); g.add(s); beacons.push(s); }
+  const lamp=new THREE.PointLight(C('#ffd9a0'),0,8*L,1.6); lamp.position.set(0,1.2*L,1.6*L); g.add(lamp);
+  g.userData={flames,beacons,lamp,hook:new V3(0,0.98*L,1.42*L)};
+  return g;
+}
+
+Object.assign(Cine, {
+  startTow(P){
+    Walk.exit(true); Comms.close(true); if(SysMap.open) SysMap.close(); $('tooltip').hidden=true; $('deep-badge').hidden=true; $('zone-badge').hidden=true; Deep.storm=null;
+    G.mode='landing'; this.mode='W'; this.t=0; this.P=P; this.landed=false; G.sys.autopilot=false; const s=G.ship; s.warp=false; s.warpF=0; s.throttle=0; s.speed=0;
+    if(this.modelId!==G.shipId||!this.model) this.setModel(G.shipId);
+    const m=this.model; World.space.add(m); m.visible=true; m.position.set(0,0,0); m.quaternion.copy(s.quat); this.plasma.visible=false; this.setThrust(0,0);
+    const bb=new THREE.Box3().setFromObject(m), L=this.towL=Math.max(4,bb.getSize(new V3()).length()*0.5);
+    if(this.barge) World.space.remove(this.barge); this.barge=buildBarge(L*1.05); World.space.add(this.barge);
+    // the line: a thin bright rod stretched from the barge's winch to the ship's nose
+    if(!this.towLine){ this.towLine=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8,1,true),new THREE.MeshBasicMaterial({color:HDR('#7fe6ff',2.4),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); this.towLine.frustumCulled=false; }
+    World.space.add(this.towLine); this.towLine.visible=false;
+    // which way is in: towards the planet from where we ran dry, and a frame round that heading
+    const hd=this.towH=P.pos.clone().sub(s.pos).normalize(); let up=new V3(0,1,0); if(Math.abs(hd.y)>0.9) up.set(1,0,0);
+    this.towS=new V3().crossVectors(hd,up).normalize(); this.towU=new V3().crossVectors(this.towS,hd).normalize(); this.towQ=lookQuat(hd,this.towU);
+    this.towQ0=s.quat.clone(); this.towStart=s.pos.clone(); this.towCut=false; this.towClunk=false;
+    for(const n of Npc.list) n.mk.visible=false; for(const Q of PLANETS) Q.mk.sprite.visible=false;
+    this.fade=1; this.fadeCol.setRGB(0,0,0); this.ui(true,'Under tow','A Grondar tow-barge is on its way. It is not in a hurry.'); World.scenes.list=[{scene:World.space,camera:this.cam}];
+    Sfx.roar(4,0.25);
+  },
+  /* one frame of the tow; returns the field of view */
+  towUpdate(dt, time){
+    const t=this.t, P=this.P, s=G.ship, cam=this.cam, m=this.model, b=this.barge, B=b.userData, L=this.towL, hd=this.towH, sd=this.towS, up=this.towU, T=TOW_T;
+    for(const [i,k] of B.beacons.entries()) k.visible=((time*1.3+i*0.5)%1)<0.35;
+    let fov=44;
+    if(t<T.cut){
+      // shots 1 and 2: out where we ran dry. The ship drifts dark, slowly turning to face the way home once the line is on
+      s.pos.copy(this.towStart).addScaledVector(hd,t<T.pull?0:Math.pow(t-T.pull,2)*14*L);
+      const lock=smooth(T.latch,T.latch+1.2,t); m.quaternion.copy(this.towQ0).slerp(this.towQ,lock); if(lock<1) m.rotateZ(Math.sin(time*0.4)*0.05*(1-lock)); Models.animate(m,0,time);
+      // the barge comes in from far ahead and off to one side, swinging round to present its stern
+      const a=smooth(0,T.arrive,t), from=hd.clone().multiplyScalar(30*L).addScaledVector(sd,14*L).addScaledVector(up,5*L), to=hd.clone().multiplyScalar(4.2*L).addScaledVector(up,0.4*L);
+      b.position.copy(from).lerp(to,a);   // the ship sits at the origin and the world moves past it, so the pair travel together
+      // nose first towards the ship, then a half turn so the stern and the boom face it
+      const th=Math.PI*smooth(T.arrive*0.45,T.arrive,t), face=hd.clone().multiplyScalar(-Math.cos(th)).addScaledVector(sd,Math.sin(th)).normalize(); b.quaternion.copy(lookQuat(face,up));
+      const eng=smooth(T.latch+0.4,T.pull,t); for(const f of B.flames){ f.material.opacity=eng*(0.75+0.25*Math.sin(time*40)); f.scale.set(1,0.6+eng*0.6,1); } B.lamp.intensity=1.5+eng*2;
+      // the line shoots out from the winch and locks onto the nose
+      if(t>T.arrive){ const hook=B.hook.clone().applyQuaternion(b.quaternion).add(b.position), nose=new V3(0,0,-L*0.55).applyQuaternion(m.quaternion);
+        const k=smooth(T.arrive,T.latch,t), end=hook.clone().lerp(nose,k); this.stretch(hook,end,L*0.035); this.towLine.visible=true;
+        if(k>=1&&!this.towClunk){ this.towClunk=true; Sfx.clunk(); Sfx.thump(0.6); this.shake=0.6; } }
+      else this.towLine.visible=false;
+      this.shake=Math.max(0,this.shake-dt*1.5);
+      // the camera: wide and to the side of the ship, taking in the barge's approach, then easing round behind as it pulls
+      const c0=sd.clone().multiplyScalar(-6.5*L).addScaledVector(up,2.2*L).addScaledVector(hd,-3*L), c1=hd.clone().multiplyScalar(-7*L).addScaledVector(sd,-4*L).addScaledVector(up,2.2*L);
+      const cu=smooth(T.latch,T.cut,t); cam.up.copy(up); cam.position.copy(c0).lerp(c1,cu); cam.lookAt(b.position.clone().multiplyScalar(0.45).addScaledVector(up,-0.9*L));   // aimed a little low, so the pair sit above the caption fov=lerp(46,40,cu);
+      if(t>=T.pull){ this.ui(true,'Under tow','Hauled in by the Grondar. Slowly.'); }
+      this.fadeCol.setRGB(0,0,0); this.fade=Math.max(1-t/0.8,smooth(T.cut-0.6,T.cut,t));
+    } else {
+      // shot 3: the planet. A cut, so the haul home takes no time at all
+      if(!this.towCut){ this.towCut=true; this.towNear=P.pos.clone().addScaledVector(hd,-P.r*5.2); Sfx.roar(4.5,0.3); }
+      const u=t-T.cut; s.pos.copy(this.towNear).addScaledVector(hd,u*0.18*P.r); m.quaternion.copy(this.towQ); Models.animate(m,0,time);
+      const rel=smooth(T.release,T.release+0.8,t), peel=Math.max(0,t-T.release);
+      b.position.copy(hd).multiplyScalar(4.2*L+peel*peel*3*L).addScaledVector(sd,peel*peel*2.2*L).addScaledVector(up,0.4*L+peel*1.2*L);
+      b.quaternion.copy(lookQuat(hd.clone().addScaledVector(sd,peel*0.35).normalize(),up));
+      for(const f of B.flames){ f.material.opacity=0.9+0.1*Math.sin(time*40); f.scale.set(1,1.2+peel*0.3,1); }
+      if(rel<1){ const hook=B.hook.clone().applyQuaternion(b.quaternion).add(b.position), nose=new V3(0,0,-L*0.55).applyQuaternion(m.quaternion); this.stretch(hook,nose.lerp(hook,rel),L*0.035*(1-rel)+0.001); this.towLine.visible=true; }
+      else this.towLine.visible=false;
+      if(t>=T.release&&!this.towLet){ this.towLet=true; Sfx.hiss(0.8,0.15); this.ui(true,'Line released','The barge peels off. The bill will follow.'); }
+      // the camera rides low behind and beside the pair, with the planet filling the view ahead of them
+      cam.up.copy(up); cam.position.copy(hd).multiplyScalar(-6.5*L).addScaledVector(sd,-3.6*L).addScaledVector(up,1.4*L); cam.lookAt(hd.clone().multiplyScalar(6*L)); fov=48;
+      this.fadeCol.setRGB(0,0,0); this.fade=Math.max(1-u/0.7,smooth(T.end-0.7,T.end,t));
+      if(t>=T.end) this.endTow();
+    }
+    World.updateDust(hd.clone().multiplyScalar(t<T.pull?20:900),dt,0);
+    return fov;
+  },
+  /* stretch the tow line between two points */
+  stretch(a, b, r){ const l=this.towLine, d=b.clone().sub(a), n=d.length(); l.position.copy(a).addScaledVector(d,0.5); l.scale.set(r,Math.max(n,0.001),r); l.quaternion.setFromUnitVectors(new V3(0,1,0),d.normalize()); },
+  /* the barge lets go: tidy up and hand over to the usual landing, which starts from where the tow left the ship */
+  endTow(land){ if(this.barge){ World.space.remove(this.barge); this.barge=null; } if(this.towLine) this.towLine.visible=false; this.towLet=false; this.shake=0;
+    const P=this.P, s=G.ship; s.departed=-1; if(s.pos.distanceTo(P.pos)<P.r*2.3) s.pos.copy(P.pos).addScaledVector(this.towH,-P.r*2.6);
+    if(land!==false) this.startLanding(P); },
+});
 /* ===================== A CAREER: RANK, LICENCES, REGULARS, STORIES, MILESTONES, THE LOG ===================== */
 /* Four small things that make one delivery lead to the next. None of them is a simulation: they are counters.
    1. A career rank, counted in deliveries. It only goes up. Four of the ranks come with a cargo licence, and a licence
@@ -25819,7 +25966,7 @@ const Game = {
   tow(msg, fee){
     if(this.towing) return; this.towing=true; Pedia.learn('tow'); UI.toast(msg||'Out of fuel. A Grondar tow-barge has been called. It is not in a hurry.','warn');
     const far=[1,1.6,2.6,3.6][Deep.z]; if(far>1) setTimeout(()=>UI.toast(`Deep-space tow. The barge charges by the light-second, and it is a long way out.`,'warn'),1800);
-    setTimeout(()=>{ this.towing=false; if(G.mode!=='flight') return; const P=World.nearest||PLANETS[0]; this.towFee=Math.round((fee||150)*far*Econ.scale()/10)*10; const out=G.ship.pos.clone().sub(P.pos).normalize(); G.ship.pos.copy(P.pos).addScaledVector(out,P.landR*1.2); G.ship.departed=-1; Cine.startLanding(P); },3500);
+    setTimeout(()=>{ this.towing=false; if(G.mode!=='flight') return; const P=World.nearest||PLANETS[0]; this.towFee=Math.round((fee||150)*far*Econ.scale()/10)*10; G.ship.departed=-1; Cine.startTow(P); },2500);
   },
 
   updateFlight(dt){
@@ -25878,8 +26025,8 @@ const Game = {
     World.update(dt,s.pos,fov);
     if(G.mode==='flight'||G.mode==='title'){
       this.flash=Math.max(0,this.flash-dt*2.2); this.fade=Math.max(0,this.fade-dt*1.1); World.fx('uExposure',1); World.fx('uWarp',s.warpF); World.fx('uBlur',0); World.layerFx.blur=s.warpF*0.7+clamp((s.speed-900)/4000,0,0.3); World.layerFx.warp=s.warpF; World.grade(null); World.dof=null; World.fx('uFlash',this.flash*this.flash); World.fx('uFade',this.fade); World.fx('uFadeCol',this.fadeCol);
-      World.tunnel.visible=s.warpF>0.02; World.tunnelMat.uniforms.uWarp.value=s.warpF; if(World.bloom) World.bloom.strength=Walk.on?0.35:0.75+s.warpF*0.7;
-    } else { World.fx('uWarp',0); World.layerFx.blur=World.layerFx.warp=0; if(G.mode!=='port'&&G.mode!=='landing'&&G.mode!=='takeoff'){ World.fx('uBlur',0); World.grade(null); World.dof=null; } World.fx('uFlash',0); World.tunnel.visible=false; if(World.bloom) World.bloom.strength=Cine.mode==='A'||Cine.mode==='B'?0.7:0.4; }
+      World.tunnel.visible=s.warpF>0.02; World.tunnelMat.uniforms.uWarp.value=s.warpF; const vz=Walk.on?0:G.sys.visor; World.sunDim(1-0.9*vz); if(World.bloom) World.bloom.strength=Walk.on?0.35:(0.75+s.warpF*0.7)*(1-0.45*vz);
+    } else { World.sunDim(1); World.fx('uWarp',0); World.layerFx.blur=World.layerFx.warp=0; if(G.mode!=='port'&&G.mode!=='landing'&&G.mode!=='takeoff'){ World.fx('uBlur',0); World.grade(null); World.dof=null; } World.fx('uFlash',0); World.tunnel.visible=false; if(World.bloom) World.bloom.strength=Cine.mode==='A'||Cine.mode==='B'||Cine.mode==='W'?0.7:0.4; }
     // the colour grade of the bespoke place you're in: a shop room, the walkable deck or the cockpit
     const VA=Venues.active; World.lut(G.mode==='port'&&VA&&!Venues.moving?VA.grade:G.mode==='flight'||G.mode==='title'?(Walk.on?Interior.grade:Cockpit.grade):null,dt);
     SysMap.update(dt,t); Dlg.update(dt); TouchUI.update(dt,t);

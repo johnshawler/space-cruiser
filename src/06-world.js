@@ -17,9 +17,24 @@ ScenesPass.prototype.render=function(renderer, wb, rb){
       const u=this.streak.uniforms; u.tDiffuse.value=this.tmp.texture; u.uBlur.value=fx.blur; u.uWarp.value=fx.warp;
       renderer.setRenderTarget(out); renderer.render(this.quad,this.qcam);
     } else renderer.render(L.scene,L.camera);
-    if(L.hud){ const bg=L.scene.background; L.scene.background=null; renderer.clearDepth(); L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; }
+    if(L.hud&&!(World.hudPass&&World.composer&&!this.renderToScreen)){ const bg=L.scene.background; L.scene.background=null; renderer.clearDepth(); L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; }
   }
 };
+
+/* The labels (layer 1) again, drawn after the bloom so the sun's glare can never wash out a name or a distance, and
+   after the visor so it never dims them. The cockpit drawn over the space view first marks its opaque parts in the
+   stencil, so a label still goes behind the frame and the dash, as it did when it was drawn under them. */
+function HudPass(){ this.enabled=true; this.needsSwap=false; this.clear=false; this.renderToScreen=false; }
+HudPass.prototype.setSize=function(){};
+HudPass.prototype.render=function(renderer, wb, rb){
+  const S=World.scenes, i=S.list.findIndex(l=>l.hud); if(i<0) return; const L=S.list[i];
+  renderer.setRenderTarget(this.renderToScreen?null:rb); renderer.autoClear=false; renderer.clear(false,true,true);
+  const m=this.mask||(this.mask=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,stencilRef:1,
+    stencilFunc:THREE.AlwaysStencilFunc,stencilFail:THREE.ReplaceStencilOp,stencilZFail:THREE.ReplaceStencilOp,stencilZPass:THREE.ReplaceStencilOp}));
+  const see=o=>o.isSprite||o.isPoints||o.isLine||o.userData.glass||/windshield|glass/i.test(o.name)||[].concat(o.material).some(mt=>mt&&(mt.transparent||mt.opacity<1||/glass/i.test(mt.name||'')));
+  for(let j=i+1;j<S.list.length;j++){ const C=S.list[j], hidden=[]; C.scene.traverse(o=>{ if(o.visible&&(o.isMesh||o.isSprite||o.isPoints||o.isLine)&&see(o)){ o.visible=false; hidden.push(o); } });
+    const bg=C.scene.background; C.scene.background=null; C.scene.overrideMaterial=m; renderer.render(C.scene,C.camera); C.scene.overrideMaterial=null; C.scene.background=bg; for(const o of hidden) o.visible=true; }
+  const bg=L.scene.background; L.scene.background=null; L.camera.layers.set(1); renderer.render(L.scene,L.camera); L.camera.layers.set(0); L.scene.background=bg; };
 
 /* graphics quality: 'high' adds depth of field, floor reflections and multisample anti-aliasing; 'balanced' leaves them out.
    Touch devices (iPad, phones) start on balanced, everything else on high; the choice is remembered. */
@@ -29,7 +44,11 @@ const GFX = { high: (()=>{ try{ const v=localStorage.getItem('lh-gfx'); if(v) re
 const World = {
   layerFx:{blur:0,warp:0},
   /* labels that float in space: drawn in their own sharp pass, after the speed streaks */
-  hud(o){ o.layers.set(1); return o; },
+  /* the sun visor: k is how much of the sun's light gets through (1 = all). It dims the sun and its glare before the
+     bloom sees them, which a dark pane over the windshield alone can't do: the sun is many times brighter than white */
+  sunDim(k){ if(!this.sunMat||this._dim===k) return; this._dim=k; this.sunMat.uniforms.uDim.value=k; this.corona.material.color.copy(this.sunCols[0]).multiplyScalar(k); this.sunFar.material.color.copy(this.sunCols[1]).multiplyScalar(k); },
+  hud(o){ o.layers.set(1); for(const mt of [].concat(o.material||[])) Object.assign(mt,{stencilWrite:true,stencilRef:1,stencilFunc:THREE.NotEqualStencilFunc,
+    stencilFail:THREE.KeepStencilOp,stencilZFail:THREE.KeepStencilOp,stencilZPass:THREE.KeepStencilOp}); return o; },
   dpr:1, frameMs:16, slowT:0, sunDir:new V3(1,0,0), time:0,
   init(canvas){
     const r=this.renderer=new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
@@ -71,10 +90,10 @@ const World = {
     const p=new THREE.Points(g,this.starMat); p.frustumCulled=false; this.space.add(p);
   },
   buildSun(){
-    this.sunMat=new THREE.ShaderMaterial({vertexShader:GLSL.planetVert,fragmentShader:GLSL.sunFrag,uniforms:{uTime:{value:0}}});
+    this.sunMat=new THREE.ShaderMaterial({vertexShader:GLSL.planetVert,fragmentShader:GLSL.sunFrag,uniforms:{uTime:{value:0},uDim:{value:1}}});
     this.universe.add(new THREE.Mesh(new THREE.SphereGeometry(SUN_R,64,40),this.sunMat));
-    const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(3,2.1,1.2),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true})); corona.scale.setScalar(SUN_R*11); this.universe.add(corona);
-    const far=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(2.2,1.9,1.5),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,sizeAttenuation:false})); far.scale.setScalar(0.22); this.universe.add(far);
+    const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(3,2.1,1.2),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true})); corona.scale.setScalar(SUN_R*11); this.universe.add(corona); this.corona=corona;
+    const far=new THREE.Sprite(new THREE.SpriteMaterial({map:glareTex(),color:new THREE.Color(2.2,1.9,1.5),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,sizeAttenuation:false})); far.scale.setScalar(0.22); this.universe.add(far); this.sunFar=far; this.sunCols=[corona.material.color.clone(),far.material.color.clone()];
   },
   buildPlanets(){
     PLANETS.forEach((P,i)=>{
@@ -177,6 +196,7 @@ const World = {
     this.dofPass.enabled=false; this.composer.addPass(this.dofPass);
     this.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),0.75,0.6,1.0);
     this.composer.addPass(this.bloom);
+    this.hudPass=new HudPass(); this.composer.addPass(this.hudPass);
     this.post=new THREE.ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uExposure:{value:1},uWarp:{value:0},uFade:{value:0},uFlash:{value:0},uFadeCol:{value:new THREE.Color(0,0,0)},uBlur:{value:0},uSat:{value:1},uContrast:{value:1},uLift:{value:new THREE.Color(0,0,0)},uGain:{value:new THREE.Color(1,1,1)},uLut:{value:null},uLutMix:{value:0}},vertexShader:GLSL.postVert,fragmentShader:GLSL.postFrag});
     this.composer.addPass(this.post);
     if(THREE.FXAAShader){ this.fxaa=new THREE.ShaderPass(THREE.FXAAShader); this.composer.addPass(this.fxaa); }
